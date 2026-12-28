@@ -126,12 +126,15 @@
         </div>
         ${clockSVG()}
       </section>
+      <div class="sec-title"><h2>人體經絡圖</h2><span>點部位放大，看那一區有哪些經絡與穴位</span></div>
+      <div class="block" id="bmap"></div>
       <div class="sec-title"><h2>十二經脈</h2><span>依流注順序：肺 → 大腸 → 胃 → 脾 → 心 → 小腸 → 膀胱 → 腎 → 心包 → 三焦 → 膽 → 肝</span></div>
       <div class="grid">${MERIDIANS.slice(0, 12).map(card).join("")}</div>
       <div class="sec-title"><h2>任督二脈</h2><span>奇經八脈中有自己穴位的兩條，走身體前後正中線</span></div>
       <div class="grid">${MERIDIANS.slice(12).map(card).join("")}</div>
       <div class="sec-title"><h2>第一次按穴位？</h2><span>先看力道、時間與不要按的情況</span></div>
       <a class="mcard" href="#/basics" style="--mc:var(--accent)"><h3>按壓入門：手法、同身寸、注意事項</h3><p>六種基本手法、用自己的手指量穴位，以及孕婦與特殊狀況的禁忌。</p></a>`;
+    bodyMap($("#bmap"));
   }
 
   /* ---------- 經絡頁 ---------- */
@@ -153,6 +156,7 @@
       <div class="layout">
         <div>
           <div class="block"><h2>循行路線 <small>經絡怎麼走</small></h2><ol class="path">${m.path.map(p => `<li>${p}</li>`).join("")}</ol></div>
+          <div class="block"><h2>在身上的位置 <small>點部位放大，點穴位看說明</small></h2><div id="bmap"></div></div>
           <div class="block"><h2>重點穴位 <small>先學這 ${m.key.length} 個</small></h2>
             ${m.key.map(k => `<div class="kp">
               <div class="kp-h"><h3>${k.n}</h3><code>${k.c}</code>
@@ -172,6 +176,11 @@
         <aside class="side">${playerHTML()}</aside>
       </div></div>`;
     wirePlayer(m.allClips);
+    bodyMap($("#bmap"), { sel: m.id, onPoint: (mid, p) => {
+      if (mid !== m.id) return false; // 別條經絡的穴位：交給預設行為跳到那一頁
+      play(m.pointClip(m.pts.indexOf(p)));
+      if (window.innerWidth <= 920) $("#player").scrollIntoView({ behavior: "smooth", block: "center" });
+    } });
     app.querySelectorAll("[data-p]").forEach(b => b.onclick = () => {
       play(m.pointClip(m.pts.indexOf(b.dataset.p)));
       if (window.innerWidth <= 920) $("#player").scrollIntoView({ behavior: "smooth", block: "center" }); // 手機版播放器在上方，點穴位後捲回去

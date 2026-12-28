@@ -125,3 +125,55 @@ footer p { margin: 2px 0; }
   .player.vertical { max-height: 60vh; }
   .top { flex-wrap: wrap; gap: 8px; padding: 8px 12px; } .search { order: 3; flex-basis: 100%; max-width: none; }
 }
+
+/* ---------- 人體經絡圖 ---------- */
+.bmap { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+.layout .bmap { grid-template-columns: 1fr; }
+.bm-stage { position: relative; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.bm-stage svg { display: block; width: 100%; aspect-ratio: 440 / 536; max-height: 78vh; cursor: zoom-in; --lw: 1.5; --fs: 6px; touch-action: manipulation; }
+.bm-stage svg.zoomed { cursor: default; }
+.bm-back { position: absolute; left: 10px; top: 10px; background: var(--card); --mc: var(--accent); }
+.bmap .sil { fill: color-mix(in srgb, var(--mute) 22%, var(--card)); stroke: color-mix(in srgb, var(--mute) 22%, var(--card)); stroke-width: 3; stroke-linejoin: round; }
+.bmap .sil .fing path { fill: none; stroke-width: 3.7; stroke-linecap: round; }
+.bmap .det { fill: none; stroke: var(--mute); stroke-width: .5; stroke-linecap: round; opacity: .45; }
+.bmap .det circle { fill: var(--mute); stroke: none; }
+.bmap .cap { font-size: 9px; fill: var(--mute); }
+.bmap svg.zoomed .cap { display: none; }
+.bmap polyline { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.bmap .mirror polyline { stroke: var(--c); stroke-width: calc(var(--lw) * .7); opacity: .22; pointer-events: none; }
+.bmap .ml { cursor: pointer; }
+.bmap .ml .ln { stroke: var(--c); stroke-width: var(--lw); pointer-events: none; }
+.bmap .ml .hit { stroke: transparent; stroke-width: calc(var(--lw) * 4); }
+.bmap .ml:hover .ln, .bmap .ml.on .ln { stroke-width: calc(var(--lw) * 1.45); }
+.bmap svg.hassel .ml:not(.on) .ln { opacity: .2; }
+.bmap svg.hassel .mirror g:not(.on) { opacity: .35; } .bmap svg.hassel .mirror g.on polyline { opacity: .5; }
+.bmap .pt { display: none; cursor: pointer; }
+.bmap svg.zoomed .pt { display: inline; }
+.bmap .pt .hit { fill: transparent; }
+.bmap .pt .dot { fill: var(--card); stroke: var(--c); stroke-width: calc(var(--lw) * .7); }
+.bmap .pt.key .dot { fill: var(--c); }
+.bmap .pt text { display: none; font-size: var(--fs); fill: var(--ink); paint-order: stroke; stroke: var(--bg); stroke-width: calc(var(--lw) * .9); stroke-linejoin: round; pointer-events: none; }
+.bmap .pt.key text, .bmap .pt.on text, .bmap .pt:hover text, .bmap .pt.pick text { display: inline; }
+.bmap svg.hassel .pt:not(.on) { opacity: .3; } .bmap svg.hassel .pt:not(.on) text { display: none; }
+.bmap svg.hassel .pt:not(.on):hover { opacity: 1; } .bmap svg.hassel .pt:not(.on):hover text { display: inline; }
+.bmap .pt.pick .dot { fill: var(--c); stroke: var(--ink); } .bmap .pt.pick text { font-weight: 700; }
+.bm-panel { min-width: 0; max-height: 78vh; overflow: auto; padding-right: 4px; }
+.layout .bm-panel { max-height: none; }
+.bm-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 8px; } .bm-h h3 { font-size: 18px; } .bm-h span { font-size: 13px; color: var(--mute); }
+.bm-nav, .bm-legend, .bm-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.bm-nav { margin-bottom: 12px; }
+.bm-name { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 2px 11px 2px 8px; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; }
+.bm-name i { width: 10px; height: 10px; border-radius: 50%; background: var(--mc); }
+.bm-name:hover, .bm-name.on, .bm-m.on .bm-name { border-color: var(--mc); box-shadow: inset 0 0 0 1px var(--mc); }
+.bm-m { border-left: 3px solid var(--mc); padding: 6px 0 8px 12px; margin-top: 10px; }
+.bm-m p { margin: 4px 0 8px; font-size: 14.5px; color: var(--mute); }
+.bm-m-h { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-bottom: 6px; } .bm-m-h small { color: var(--mute); font-size: 12.5px; } .bm-m-h a { margin-left: auto; font-size: 13px; color: var(--mc); text-decoration: none; }
+.bchip { border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 1px 8px; font-size: 14px; }
+.bchip.key { border-color: var(--mc); font-weight: 600; }
+.bchip:hover, .bchip.on { background: var(--mc); color: #fff; border-color: var(--mc); }
+.bm-card { border: 1px solid var(--mc); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; background: color-mix(in srgb, var(--mc) 7%, var(--card)); }
+.bm-card-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-bottom: 6px; } .bm-card-h h3 { font-size: 20px; } .bm-card-h code { color: var(--mute); font-size: 13px; }
+.bm-card dl { margin: 0 0 10px; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 14.5px; } .bm-card dt { color: var(--mc); font-weight: 600; white-space: nowrap; } .bm-card dd { margin: 0; }
+.bm-card p { margin: 0 0 10px; font-size: 14.5px; color: var(--mute); }
+.bm-note { margin: 14px 0 0; font-size: 12.5px; color: var(--mute); }
+@media (max-width: 920px) { .bmap { grid-template-columns: 1fr; } .bm-panel { max-height: none; } .bm-stage svg { max-height: 70vh; } }
