@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>經絡學習資料庫</title>
+<meta name="description" content="十二經脈與任督二脈的循行、穴位位置與按壓方法，附影片關鍵片段。養生保養用途，非醫療。">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#/"><span class="seal">經</span><span>經絡學習資料庫</span></a>
+  <div class="search">
+    <input id="q" type="search" placeholder="搜尋穴位或經絡，例如：合谷、足三里、膽" autocomplete="off" aria-label="搜尋穴位或經絡">
+    <div id="results" class="results" hidden></div>
+  </div>
+  <nav><a href="#/">總覽</a><a href="#/basics">按壓入門</a></nav>
+</header>
+<div class="notice">本站為養生保養與學習用途，內容不能取代醫師的診斷與治療。身體不適請先就醫。</div>
+<div id="filewarn" class="filewarn" hidden>
+  你是直接點開檔案（file://），YouTube 不允許這種方式內嵌播放。請改用資料夾裡的「啟動.command」開啟，或點每個片段旁的「在 YouTube 開啟」。
+</div>
+<main id="app"></main>
+<footer>
+  <p>影片皆嵌入自 YouTube，版權屬原頻道所有；片段時間取自各影片說明欄的章節標示。</p>
+  <p>穴位位置以「同身寸」（自己的手指寬度）描述，僅供日常保養參考。</p>
+</footer>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
