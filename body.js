@@ -136,7 +136,7 @@ const BODY = {
     const gx = (v, x) => x + BODY.dx[v];
     let sel = opts.sel || null, reg = null, pick = null, vb = FULL.slice(), anim = 0;
 
-    let lines = "", mirror = "", pts = "";
+    let lines = "", mirror = "", pts = ""; const P = [];
     MERIDIANS.forEach(m => {
       const L = lay[m.id];
       const poly = L.segs.filter(s => s.p.length > 1).map(s => ({ v: s.v, d: s.p.map(q => `${n1(gx(s.v, q[0]))},${n1(q[1])}`).join(" "), dm: s.p.map(q => `${n1(gx(s.v, 200 - q[0]))},${n1(q[1])}`).join(" ") }));
@@ -144,7 +144,7 @@ const BODY = {
       if (m.id !== "cv" && m.id !== "gv") mirror += `<g data-m="${m.id}" style="--c:${m.color}">${poly.map(p => `<polyline points="${p.dm}"/>`).join("")}</g>`;
       L.order.forEach(p => {
         const q = L.pos[p]; if (!q) return;
-        const x = n1(gx(q.v, q.x)), y = n1(q.y);
+        const x = n1(gx(q.v, q.x)), y = n1(q.y); P.push({ m: m.id, p, x: +x, y: +y });
         pts += `<g class="pt${L.key.has(p) ? " key" : ""}" data-m="${m.id}" data-p="${p}" style="--c:${m.color}"><title>${p}（${m.short}）</title><circle class="hit" cx="${x}" cy="${y}"/><circle class="dot" cx="${x}" cy="${y}"/><text x="${x}" y="${y}">${p}</text></g>`;
       });
     });
@@ -158,38 +158,55 @@ const BODY = {
           <g class="mirror">${mirror}</g><g class="lines">${lines}</g><g class="pts">${pts}</g>
         </svg>
         <button class="btn bm-back" hidden>← 回全身</button>
+        <div class="bm-zoom"><button data-z="in" aria-label="放大">＋</button><button data-z="out" aria-label="縮小">－</button><button data-z="reset">⟲ 還原</button></div>
       </div>
       <div class="bm-panel"></div>`;
     const svg = host.querySelector("svg"), panel = host.querySelector(".bm-panel"), backBtn = host.querySelector(".bm-back");
 
-    function setView(box, w) {
-      const from = vb.slice(), t0 = performance.now(); cancelAnimationFrame(anim);
+    /* ----- 視野：可自由縮放、拖曳；線寬、點、字級跟著倍率走 ----- */
+    const AR = FULL[2] / FULL[3], cl = (v, a, b) => Math.min(b, Math.max(a, v));
+    const clampBox = b => { let [x, y, w] = b; w = cl(w, 58, FULL[2]); const h = w / AR; return [cl(x, FULL[0], FULL[0] + FULL[2] - w), cl(y, FULL[1], FULL[1] + FULL[3] - h), w, h]; };
+    const fit = b => { let [x, y, w, h] = b; if (w / h > AR) { const nh = w / AR; y -= (nh - h) / 2; h = nh; } else { const nw = h * AR; x -= (nw - w) / 2; w = nw; } return clampBox([x, y, w, h]); };
+    const dots = [...svg.querySelectorAll(".pt .dot")], hits = [...svg.querySelectorAll(".pt .hit")], texts = [...svg.querySelectorAll(".pt text")];
+    let sized = 0;
+    function paint() {
+      svg.setAttribute("viewBox", vb.map(n1).join(" "));
+      const w = vb[2];
+      svg.classList.toggle("zoomed", w < FULL[2] * .8); svg.classList.toggle("deep", w < 125); backBtn.hidden = w > FULL[2] - 1;
+      if (Math.abs(w - sized) / w < .04) return; sized = w;
+      svg.style.setProperty("--lw", cl(w / 130, .4, 1.5)); svg.style.setProperty("--fs", cl(w / 34, 2.2, 9) + "px");
+      const r = cl(w / 140, .5, 1.5);
+      dots.forEach(c => c.setAttribute("r", r)); hits.forEach(c => c.setAttribute("r", r * 2.6));
+      texts.forEach(t => { t.setAttribute("dx", r * 1.5); t.setAttribute("dy", r * .8); });
+    }
+    function setView(box, ms = 380) {
+      box = clampBox(box); const from = vb.slice(), t0 = performance.now(); cancelAnimationFrame(anim);
       const step = now => {
-        const k = Math.min(1, (now - t0) / 380), e = 1 - Math.pow(1 - k, 3);
-        vb = from.map((a, i) => a + (box[i] - a) * e);
-        svg.setAttribute("viewBox", vb.map(n1).join(" "));
+        const k = ms ? Math.min(1, (now - t0) / ms) : 1, e = 1 - Math.pow(1 - k, 3);
+        vb = from.map((a, i) => a + (box[i] - a) * e); paint();
         if (k < 1) anim = requestAnimationFrame(step);
       };
       anim = requestAnimationFrame(step);
-      // 線寬、點大小、字級跟著放大倍率調整
-      svg.style.setProperty("--lw", w ? Math.max(.45, w / 90) : 1.5);
-      svg.style.setProperty("--fs", (w ? w / 24 : 6) + "px");
-      const r = w ? Math.max(.55, w / 95) : 1.1;
-      svg.querySelectorAll(".pt .dot").forEach(c => c.setAttribute("r", r));
-      svg.querySelectorAll(".pt .hit").forEach(c => c.setAttribute("r", r * 2.2));
-      svg.querySelectorAll(".pt text").forEach(t => { t.setAttribute("dx", r * 1.5); t.setAttribute("dy", r * .8); });
     }
+    const toSvg = (x, y) => new DOMPoint(x, y).matrixTransform(svg.getScreenCTM().inverse());
+    function zoomAt(cx, cy, nw, ms) { // 以畫面上的 (cx, cy) 為中心縮放
+      const c = toSvg(cx, cy); nw = cl(nw, 58, FULL[2]); const k = nw / vb[2];
+      const box = clampBox([c.x - (c.x - vb[0]) * k, c.y - (c.y - vb[1]) * k, nw]);
+      if (ms) return setView(box, ms);
+      cancelAnimationFrame(anim); vb = box; paint();
+    }
+    const zoomMid = (f, ms) => { const r = svg.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, vb[2] * f, ms); };
     const regBox = r => { const [x, y, w, h] = r.box; return [x + BODY.dx[r.v], y, w, h]; };
     const inReg = (r, q) => q.v === r.v && q.x >= r.box[0] && q.x <= r.box[0] + r.box[2] && q.y >= r.box[1] && q.y <= r.box[1] + r.box[3];
     const regPoints = r => MERIDIANS.map(m => ({ m, ps: lay[m.id].order.filter(p => lay[m.id].pos[p] && inReg(r, lay[m.id].pos[p])) })).filter(x => x.ps.length);
 
     function go(r) {
-      reg = r; backBtn.hidden = !r;
-      setView(r ? regBox(r) : FULL, r ? r.box[2] : 0);
+      reg = r;
+      setView(r ? fit(regBox(r)) : FULL);
       render();
     }
     function render() {
-      svg.classList.toggle("zoomed", !!reg); svg.classList.toggle("hassel", !!sel);
+      svg.classList.toggle("hassel", !!sel);
       svg.querySelectorAll("[data-m]").forEach(g => g.classList.toggle("on", g.dataset.m === sel));
       svg.querySelectorAll(".pt").forEach(g => g.classList.toggle("pick", !!pick && g.dataset.m === pick.m && g.dataset.p === pick.p));
       const chipsOf = (m, ps) => ps.map(p => `<button class="bchip${lay[m.id].key.has(p) ? " key" : ""}${pick && pick.m === m.id && pick.p === p ? " on" : ""}" data-m="${m.id}" data-p="${p}" style="--mc:${m.color}">${p}</button>`).join("");
@@ -210,7 +227,7 @@ const BODY = {
             <div class="bm-m-h"><button class="bm-name" data-sel="${m.id}"><i></i>${m.name}</button><small>${ps[0]}${ps.length > 1 ? " → " + ps[ps.length - 1] : ""}・${ps.length} 穴</small><a href="#/m/${m.id}">整條 ›</a></div>
             <div class="bm-chips">${chipsOf(m, ps)}</div></div>`).join("")}`;
       } else {
-        h += `<div class="bm-h"><h3>人體經絡圖</h3><span>點身體任一部位局部放大，或先點一條經絡</span></div>
+        h += `<div class="bm-h"><h3>人體經絡圖</h3><span>點部位放大・滾輪或兩指縮放・拖曳移動・點穴位看說明</span></div>
           <div class="bm-legend">${MERIDIANS.map(m => `<button class="bm-name${m.id === sel ? " on" : ""}" data-sel="${m.id}" style="--mc:${m.color}"><i></i>${m.short}</button>`).join("")}</div>
           ${sel ? `<div class="bm-m on" style="--mc:${byId[sel].color}"><div class="bm-m-h"><b>${byId[sel].name}</b><small>${byId[sel].flow}</small><a href="#/m/${sel}">整條 ›</a></div><p>${byId[sel].summary}</p>
             <div class="bm-nav">${BODY.regions.filter(r => !r.sub && lay[sel].order.some(p => lay[sel].pos[p] && inReg(r, lay[sel].pos[p]))).map(r => `<button class="btn" data-reg="${r.id}">${r.v === "F" ? "正面" : "背面"}・${r.name}</button>`).join("")}</div></div>` : ""}
@@ -220,26 +237,82 @@ const BODY = {
       h += `<p class="bm-note">示意圖：線路與穴位是幫助記憶走向的相對位置，只畫身體一側（另一側對稱）。實際取穴請看影片與「怎麼找」的說明。</p>`;
       panel.innerHTML = h;
     }
-    function choose(mid, p) {
+    function choose(mid, p, fromMap) {
       sel = mid; pick = { m: mid, p };
-      if (!reg || !inReg(reg, lay[mid].pos[p])) {
-        const q = lay[mid].pos[p], cands = BODY.regions.filter(r => inReg(r, q)).sort((a, b) => b.box[2] * b.box[3] - a.box[2] * a.box[3]);
-        if (cands[0]) return go(cands[0]);
+      const q = lay[mid].pos[p], x = q.x + BODY.dx[q.v];
+      const inView = x > vb[0] + vb[2] * .06 && x < vb[0] + vb[2] * .94 && q.y > vb[1] + vb[3] * .06 && q.y < vb[1] + vb[3] * .94;
+      if (!fromMap && !(inView && vb[2] <= 260)) { // 從右邊清單點的：畫面上看不到或太小才移動視野；在圖上直接點的不動
+        if (vb[2] > 260) {
+          const cands = BODY.regions.filter(r => inReg(r, q)).sort((a, b) => b.box[2] * b.box[3] - a.box[2] * a.box[3]);
+          if (cands[0]) return go(cands[0]);
+        }
+        setView([x - vb[2] / 2, q.y - vb[3] / 2, vb[2]]);
       }
       render();
     }
 
+    /* ----- 點選：找離點擊位置最近的穴位，不靠剛好點中那顆小圓點 ----- */
+    const coarse = matchMedia("(pointer: coarse)").matches;
+    function nearest(e) {
+      const c = toSvg(e.clientX, e.clientY), k = 1 / svg.getScreenCTM().a, tol = (coarse ? 24 : 15) * k, all = svg.classList.contains("zoomed");
+      let best = null, bd = 1e9;
+      for (const q of P) {
+        if (!all && q.m !== sel) continue;
+        let d = Math.hypot(q.x - c.x, q.y - c.y); if (sel && q.m !== sel) d *= 1.9; // 已選的經絡優先
+        if (d < bd) { bd = d; best = q; }
+      }
+      return bd < tol ? best : null;
+    }
+
+    /* ----- 拖曳、兩指縮放、滾輪 ----- */
+    const ptrs = new Map(); let moved = 0, start = null, pd = 0, active = false;
+    svg.addEventListener("pointerdown", e => {
+      active = true; ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+      if (ptrs.size === 1) { moved = 0; start = { x: e.clientX, y: e.clientY, vb: vb.slice() }; }
+      if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pd = Math.hypot(a[0] - b[0], a[1] - b[1]); moved = 99; }
+    });
+    svg.addEventListener("pointermove", e => {
+      if (!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+      if (ptrs.size === 2) {
+        const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        if (pd && d) zoomAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, vb[2] * pd / d); pd = d; return;
+      }
+      if (!start) return;
+      const dx = e.clientX - start.x, dy = e.clientY - start.y; moved = Math.max(moved, Math.hypot(dx, dy));
+      if (moved > 6 && vb[2] < FULL[2] - 1) {
+        cancelAnimationFrame(anim); const k = start.vb[2] / (vb[2] * svg.getScreenCTM().a);
+        vb = clampBox([start.vb[0] - dx * k, start.vb[1] - dy * k, start.vb[2]]); paint(); svg.classList.add("drag");
+      }
+    });
+    const up = e => { ptrs.delete(e.pointerId); pd = 0; svg.classList.remove("drag"); start = ptrs.size === 1 ? { x: [...ptrs.values()][0][0], y: [...ptrs.values()][0][1], vb: vb.slice() } : null; };
+    svg.addEventListener("pointerup", up); svg.addEventListener("pointercancel", up);
+    svg.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") { active = false; up(e); } });
+    svg.addEventListener("wheel", e => { // ⌘/Ctrl＋滾輪或觸控板兩指開合一律縮放；一般滾輪要先在圖上按過才縮放，免得捲頁面時被卡住
+      if (!(e.ctrlKey || e.metaKey || active)) return;
+      e.preventDefault(); zoomAt(e.clientX, e.clientY, vb[2] * Math.exp(e.deltaY * (e.ctrlKey ? .012 : .0018)));
+    }, { passive: false });
+    let g0 = 0; // Safari 觸控板
+    svg.addEventListener("gesturestart", e => { e.preventDefault(); g0 = vb[2]; });
+    svg.addEventListener("gesturechange", e => { e.preventDefault(); if (g0) zoomAt(e.clientX, e.clientY, g0 / e.scale); });
+    svg.addEventListener("dblclick", e => { if (nearest(e)) return; e.preventDefault(); zoomAt(e.clientX, e.clientY, vb[2] * .5, 300); });
+    host.querySelector(".bm-zoom").addEventListener("click", e => {
+      const z = e.target.closest("button")?.dataset.z; if (!z) return;
+      if (z === "reset") { pick = null; if (!opts.sel) sel = null; return go(null); }
+      zoomMid(z === "in" ? .6 : 1.65, 260);
+    });
+
     svg.addEventListener("click", e => {
-      const pt = e.target.closest(".pt");
-      if (pt && reg) return choose(pt.dataset.m, pt.dataset.p);
+      if (moved > 6) return;
+      const q = nearest(e);
+      if (q) return choose(q.m, q.p, true);
       const ml = e.target.closest(".ml");
-      if (ml) { if (sel !== ml.dataset.m) pick = null; sel = ml.dataset.m; }
-      const c = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
-      const v = c.x < 220 ? "F" : "B"; let x = c.x - BODY.dx[v]; if (x < 100) x = 200 - x; // 點到另一側就對應到有畫線的這一側
-      const cands = BODY.regions.filter(r => inReg(r, { v, x, y: c.y }) && r !== reg).sort((a, b) => b.box[2] * b.box[3] - a.box[2] * a.box[3]);
-      if (!reg && cands[0]) return go(cands[0]);
-      const smaller = reg && cands.filter(r => r.sub === reg.id).pop();
-      if (smaller) return go(smaller);
+      if (ml) { if (sel !== ml.dataset.m) pick = null; sel = ml.dataset.m; return render(); }
+      if (vb[2] > FULL[2] - 1) { // 全身視角：點部位就放大到那一區
+        const c = toSvg(e.clientX, e.clientY);
+        const v = c.x < 220 ? "F" : "B"; let x = c.x - BODY.dx[v]; if (x < 100) x = 200 - x; // 點到另一側就對應到有畫線的這一側
+        const cands = BODY.regions.filter(r => inReg(r, { v, x, y: c.y })).sort((a, b) => b.box[2] * b.box[3] - a.box[2] * a.box[3]);
+        if (cands[0]) return go(cands[0]);
+      } else if (pick) pick = null; // 放大後點空白：只取消選取，不移動畫面
       render();
     });
     backBtn.onclick = () => go(null);
@@ -250,6 +323,6 @@ const BODY = {
       if (b.dataset.p) return choose(b.dataset.m, b.dataset.p);
       if (b.dataset.play && pick) { if (!opts.onPoint || opts.onPoint(pick.m, pick.p) === false) location.hash = `#/m/${pick.m}?p=${encodeURIComponent(pick.p)}`; }
     });
-    setView(FULL, 0); render();
+    vb = FULL.slice(); paint(); render();
   };
 })();

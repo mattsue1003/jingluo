@@ -306,3 +306,12 @@ footer { border-top: 1px solid #b99f6c; }
 .bmap .cap { font-family: var(--brush); font-size: 10px; fill: var(--accent); }
 .bmap .ml .ln { stroke-linejoin: round; stroke-linecap: round; }
 .bmap .mirror polyline { opacity: .3; }
+/* 平面圖：自由縮放與拖曳 */
+.bm-stage svg { touch-action: pan-y; cursor: zoom-in; } .bm-stage svg.zoomed { touch-action: none; cursor: grab; } .bm-stage svg.drag { cursor: grabbing; }
+.bmap svg.hassel .pt.on { display: inline; }
+.bmap .pt .hit { pointer-events: none; } .bmap .pt { cursor: pointer; }
+.bm-zoom { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 2px; background: rgba(250,242,222,.94); border: 1px solid var(--line); border-radius: 99px; padding: 3px 6px; box-shadow: 0 2px 8px rgba(60,26,8,.14); }
+.bm-zoom button { border: 0; background: none; font: inherit; font-size: 17px; color: var(--ink); min-width: 34px; height: 32px; border-radius: 99px; cursor: pointer; padding: 0 8px; }
+.bm-zoom button:hover { background: var(--soft); } .bm-zoom [data-z="reset"] { font-size: 14px; color: var(--seal); }
+@media (max-width: 920px) { .bm-zoom button { min-width: 40px; height: 38px; } }
+.bmap svg.deep:not(.hassel) .pt text, .bmap svg.deep .pt.on text { display: inline; }
