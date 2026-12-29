@@ -277,3 +277,6 @@ footer { border-top: 1px solid #b99f6c; }
   main { padding: 20px 12px 48px; } .block { padding: 14px 12px; }
   .b3-bar span:last-child { order: -1; }
 }
+.b3-play { position: absolute; left: 10px; top: 10px; z-index: 3; border: 0; color: #fff; font: 600 15px var(--serif); padding: 6px 16px; border-radius: 999px; min-height: 40px; box-shadow: 0 0 0 2px rgba(255,250,235,.9), 0 3px 10px rgba(60,26,8,.35); }
+.b3-play:active { transform: scale(.96); }
+.b3-flow .btn { padding: 5px 15px; font-size: 14.5px; }

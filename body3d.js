@@ -30,9 +30,9 @@ function build(host, opts, { geos, data }) {
   const lay = bodyLayout(), byId = Object.fromEntries(MERIDIANS.map(m => [m.id, m])), ZONES = { ...data.zones, 全身: [0, -300, 0, 1260] }; // 全身視角往下留空間給底部按鈕列
   host.classList.add("b3");
   host.innerHTML = `<div class="bm-stage b3-stage"><div class="b3-labels"></div>
-      <div class="b3-bar"><span>${Object.keys(VIEWS).map(k => `<button data-view="${k}">${k}</button>`).join("")}</span><span>${Object.keys(ZONES).map(k => `<button data-zone="${k}">${k}</button>`).join("")}</span><span><button data-zoom="0.8" aria-label="放大">＋</button><button data-zoom="1.25" aria-label="縮小">－</button><button data-reset="1">⟲ 還原</button></span></div><div class="b3-tip" hidden></div>
+      <div class="b3-bar"><span>${Object.keys(VIEWS).map(k => `<button data-view="${k}">${k}</button>`).join("")}</span><span>${Object.keys(ZONES).map(k => `<button data-zone="${k}">${k}</button>`).join("")}</span><span><button data-zoom="0.8" aria-label="放大">＋</button><button data-zoom="1.25" aria-label="縮小">－</button><button data-reset="1">⟲ 還原</button></span></div><div class="b3-tip" hidden></div><button class="b3-play" hidden></button>
     </div><div class="bm-panel"></div>`;
-  const stage = host.querySelector(".b3-stage"), panel = host.querySelector(".bm-panel"), labels = host.querySelector(".b3-labels");
+  const stage = host.querySelector(".b3-stage"), panel = host.querySelector(".bm-panel"), labels = host.querySelector(".b3-labels"), playBtn = host.querySelector(".b3-play");
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(2, devicePixelRatio));
   const canvas = renderer.domElement; stage.prepend(canvas);
@@ -88,13 +88,15 @@ function build(host, opts, { geos, data }) {
       const v = []; for (let i = 0; i < flat.length; i += 3) v.push(new V3(flat[i], flat[i + 1], flat[i + 2]));
       const curve = new THREE.CatmullRomCurve3(v, false, "centripetal"), geo = new THREE.TubeGeometry(curve, v.length, .9, 6);
       const mesh = new THREE.Mesh(geo, mat); mesh.userData = { m: m.id, tube: 1 }; grp.add(mesh, new THREE.Mesh(geo, omat));
-      return { curve, geo, len: curve.getLength() };
+      const len = curve.getLength(); return { curve, geo, len, samples: curve.getSpacedPoints(Math.max(8, Math.ceil(len / 2.5))) };
     });
+    // 每個穴位在這條經上的「里程」：流注動畫的光點走到這個距離時，穴位才出現
+    const arc = P => { let best = 1e9, at = 0, off = 0; R.forEach(r => { r.samples.forEach((q, i) => { const d = q.distanceToSquared(P); if (d < best) { best = d; at = off + i / (r.samples.length - 1) * r.len; } }); off += r.len; }); return at; };
     L.order.forEach(p => {
       const q = D.pts[p]; if (!q) return;
       const d = new THREE.Mesh(dotG, mat), key = L.key.has(p);
-      d.position.set(q[0], q[1], q[2]); d.userData = { m: m.id, p, n: [q[3], q[4], q[5]], key, r: key ? 1.25 : .85 }; d.scale.setScalar(d.userData.r); grp.add(d);
-      const o = new THREE.Mesh(dotG, omat); o.position.copy(d.position); o.scale.copy(d.scale); o.userData = { ring: m.id }; grp.add(o);
+      d.position.set(q[0], q[1], q[2]); d.userData = { m: m.id, p, n: [q[3], q[4], q[5]], key, r: key ? 1.25 : .85, s: arc(new V3(q[0], q[1], q[2])) }; d.scale.setScalar(d.userData.r); grp.add(d);
+      const o = new THREE.Mesh(dotG, omat); o.position.copy(d.position); o.scale.copy(d.scale); o.userData = { ring: m.id, s: d.userData.s }; grp.add(o);
     });
     M[m.id] = { mat, omat, rings: [], runs: R, total: R.reduce((a, r) => a + r.len, 0), tubes: [], pts: [] };
   });
@@ -112,17 +114,22 @@ function build(host, opts, { geos, data }) {
   const neigh = id => { const i = ORDER12.indexOf(id); return i < 0 ? [] : [ORDER12[(i + 11) % 12], ORDER12[(i + 1) % 12]]; };
 
   function applyVis() {
-    const act = flow ? ORDER12[flow.i] : sel, nb = !flow && sel ? neigh(sel) : [];
+    const nb = !flow && sel ? neigh(sel) : [], fi = flow ? ORDER12.indexOf(flow.id) : -1;
     MERIDIANS.forEach(m => {
-      const o = M[m.id]; let op = 1, showPts = true, frac = 1;
-      if (flow) { const k = ORDER12.indexOf(m.id); op = k < 0 ? .06 : k < flow.i ? .8 : k === flow.i ? 1 : .2; showPts = k === flow.i; }
+      const o = M[m.id]; let op = 1, showPts = true;
+      if (flow) {
+        if (flow.single) op = m.id === flow.id ? 1 : .22;
+        else { const k = ORDER12.indexOf(m.id); op = k < 0 ? .06 : k < fi ? .8 : k === fi ? 1 : .2; }
+        showPts = m.id === flow.id;
+      }
       else if (sel) { op = m.id === sel ? 1 : m.id === hoverLine ? .9 : nb.includes(m.id) ? .55 : .42; showPts = m.id === sel; } // 其他經絡變淡但仍看得到、點得到
-      o.mat.opacity = op; o.mat.depthWrite = op > .3; o.omat.opacity = op < .6 ? 0 : op;
-      const big = !flow && sel === m.id ? .7 : m.id === hoverLine ? .4 : 0; o.mat.userData.w.value = big; o.omat.userData.w.value = big + .45; // 選中的線加粗 o.omat.depthWrite = op > .3;
-      o.pts.forEach(p => p.visible = showPts); o.rings.forEach(p => p.visible = showPts);
-      if (!flow) o.runs.forEach(r => r.geo.setDrawRange(0, Infinity));
+      o.mat.opacity = op; o.mat.depthWrite = op > .3; o.omat.opacity = op < .6 ? 0 : op; o.omat.depthWrite = op > .3;
+      const big = (flow ? flow.id : sel) === m.id ? .7 : m.id === hoverLine ? .4 : 0; o.mat.userData.w.value = big; o.omat.userData.w.value = big + .45; // 選中的線加粗
+      const seen = p => showPts && (!flow || p.userData.s <= flow.d + 1); // 播放時只顯示光點已經走過的穴位
+      o.pts.forEach(p => p.visible = seen(p)); o.rings.forEach(p => p.visible = seen(p));
+      if (!flow || m.id !== flow.id) o.runs.forEach(r => r.geo.setDrawRange(0, Infinity));
     });
-    marker.visible = !!pick && !flow;
+    marker.visible = !!pick && (!flow || flow.paused);
     if (pick) { marker.position.copy(wpos(pick)); marker.scale.setScalar(pick.userData.r * 2.3); }
   }
   function flyTo(target, dir, dist) {
@@ -131,14 +138,27 @@ function build(host, opts, { geos, data }) {
     fly = { t0: performance.now(), p0: camera.position.clone(), q0: controls.target.clone(), p1: target.clone().addScaledVector(d, D), q1: target.clone() };
   }
   function choose(o, move) {
-    if (flow) stopFlow();
+    if (flow && o.userData.m === flow.id) { flow.paused = true; flow.d = Math.max(flow.d, o.userData.s); } // 播放中點穴位：停下來看，不結束播放
+    else if (flow) stopFlow();
     pick = o; sel = o.userData.m;
     if (move) flyTo(wpos(o), wnorm(o).multiplyScalar(1).add(new V3(0, .15, 0)), Math.min(330, Math.max(150, camera.position.distanceTo(controls.target))));
     applyVis(); render();
   }
-  function startFlow() { pick = null; flow = { i: 0, d: 0, t: performance.now() }; pulse.forEach(p => p.visible = true); controls.autoRotate = true; controls.autoRotateSpeed = 3; applyVis(); render(); }
+  // 流注播放：id 有給就只播那一條，沒給就從肺經開始依序播十二條
+  function startFlow(id) { pick = null; fly = null; flow = { id: id || ORDER12[0], single: !!id, d: 0, t: performance.now(), paused: false, done: false, n: -1, dir: null }; pulse.forEach(p => p.visible = true); controls.autoRotate = false; applyVis(); render(); }
+  function pauseFlow(p) {
+    if (!flow) return; flow.paused = p; flow.t = performance.now();
+    if (!p) { pick = null; flow.dir = null; if (flow.done) { flow.d = 0; flow.done = false; flow.n = -1; pulse.forEach(q => q.visible = true); } }
+    applyVis(); render();
+  }
   function reset() { if (flow) stopFlow(); sel = opts.sel || null; pick = null; flyTo(new V3(Z0[0], Z0[1], Z0[2]), new V3(...VIEWS["正面"]), Z0[3]); applyVis(); render(); }
-  function stopFlow() { if (flow) sel = ORDER12[flow.i]; flow = null; controls.autoRotate = false; pulse.forEach(p => p.visible = false); applyVis(); }
+  function stopFlow() { if (flow) sel = flow.id; flow = null; controls.autoRotate = false; pulse.forEach(p => p.visible = false); applyVis(); }
+  const flowStat = () => {
+    const m = byId[flow.id], pts = M[flow.id].pts.filter(p => !p.userData.mir), seen = pts.filter(p => p.userData.s <= flow.d + 1), last = seen[seen.length - 1];
+    return `${flow.single ? "" : `第 ${ORDER12.indexOf(flow.id) + 1}／12 條：`}${m.name}${m.time !== "—" ? "（" + m.time + "）" : ""}・已經過 ${seen.length}／${pts.length} 穴${last ? "，剛到「" + last.userData.p + "」" : ""}。`
+      + (flow.done ? "這條走完了。" + (JUNC[flow.id] ? "接下來" + JUNC[flow.id] + "。" : "") : flow.paused ? "已暫停，可以旋轉、放大，點穴位看說明。" : "按「暫停」或直接點穴位，可以停下來看。");
+  };
+  const playLabel = () => flow.done ? "↻ 重播" : flow.paused ? "▶ 繼續" : "⏸ 暫停";
 
   /* 我的最愛：存在這台裝置的瀏覽器裡 */
   const favs = () => { try { return JSON.parse(localStorage.getItem("jl.fav")) || []; } catch { return []; } };
@@ -147,17 +167,20 @@ function build(host, opts, { geos, data }) {
 
   /* 右側面板 */
   function render() {
-    const act = flow ? ORDER12[flow.i] : sel, m = act && byId[act];
+    const act = flow ? flow.id : sel, m = act && byId[act];
     let h = ""; const F = favs().filter(k => { const [a, p] = k.split(":"); return byId[a] && lay[a].pos[p]; });
-    if (pick && !flow) {
+    playBtn.hidden = !flow; if (flow) { playBtn.textContent = playLabel() + "　" + m.short; playBtn.style.background = m.color; }
+    if (pick && (!flow || flow.paused)) {
       const pm = byId[pick.userData.m], p = pick.userData.p, k = pm.key.find(x => x.n === p);
       h += `<div class="bm-card" style="--mc:${pm.color}"><div class="bm-card-h"><h3>${p}</h3>${k ? `<code>${k.c}</code>` : ""}<span class="tag">${pm.name}</span></div>
         ${k ? `<dl><dt>怎麼找</dt><dd>${k.loc}</dd><dt>怎麼按</dt><dd>${k.press}</dd><dt>保養</dt><dd>${k.use}</dd></dl>` : `<p>這個穴位沒有列入重點穴位，位置請看影片示範。</p>`}
         <div class="b3-acts"><button class="btn" data-play="1">▶ 看位置影片</button><button class="btn b3-fav${F.includes(favKey(pick)) ? " on" : ""}" data-favtog="1">${F.includes(favKey(pick)) ? "★ 已加入最愛" : "☆ 加入我的最愛"}</button></div></div>`;
     }
     h += `<div class="bm-h"><h3>3D 人體經絡圖</h3><span>${coarse ? "一指拖曳旋轉・兩指開合縮放・點兩下放大該處・點經絡線切換" : "拖曳旋轉・觸控板兩指開合或滾輪縮放・點兩下放大該處・點經絡線切換、點空白處顯示全部"}</span></div>
-      <div class="b3-flow"><button class="btn${flow ? " on" : ""}" data-flow="1" style="--mc:var(--accent)">${flow ? "■ 停止" : "▶ 播放十二經流注"}</button>
-        <small>${flow ? `第 ${flow.i + 1}／12 條：${m.name}${m.time !== "—" ? "（" + m.time + "）" : ""}，${JUNC[act]}。` : "氣血依序走完十二條經：肺 → 大腸 → 胃 → 脾 → 心 → 小腸 → 膀胱 → 腎 → 心包 → 三焦 → 膽 → 肝，再回到肺。"}</small></div>
+      <div class="b3-flow">${flow
+        ? `<button class="btn on" data-pause="1" style="--mc:${m.color}">${playLabel()}</button><button class="btn" data-flow="1" style="--mc:var(--accent)">■ 停止</button><small class="b3-stat">${flowStat()}</small>`
+        : `<button class="btn" data-flow="1" style="--mc:var(--accent)">▶ 播放十二經流注</button>${m ? `<button class="btn" data-flow1="${act}" style="--mc:${m.color}">▶ 只播放${m.short}</button>` : ""}
+           <small>${m ? "播放時鏡頭會跟著氣血走，經過的穴位逐一出現，可以隨時暫停。" : "氣血依序走完十二條經：肺 → 大腸 → 胃 → 脾 → 心 → 小腸 → 膀胱 → 腎 → 心包 → 三焦 → 膽 → 肝。先選一條經絡，就能只播放那一條。"}</small>`}</div>
       ${F.length ? `<div class="b3-favs"><b>★ 我的最愛</b>${F.map(k => { const [a, p] = k.split(":"); return `<button class="bchip key${pick && favKey(pick) === k ? " on" : ""}" data-fav="${k}" style="--mc:${byId[a].color}">${p}</button>`; }).join("")}</div>` : ""}
       <div class="bm-legend">${sel && !opts.sel && !flow ? `<button class="bm-name b3-all" data-all="1">顯示全部</button>` : ""}${MERIDIANS.map(x => `<button class="bm-name${x.id === act ? " on" : ""}" data-sel="${x.id}" style="--mc:${x.color}"><i></i>${x.short}</button>`).join("")}</div>`;
     if (m) {
@@ -173,11 +196,13 @@ function build(host, opts, { geos, data }) {
   panel.addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.flow) { flow ? stopFlow() : startFlow(); return render(); }
+    if (b.dataset.flow1) return startFlow(b.dataset.flow1);
+    if (b.dataset.pause) return pauseFlow(!flow.paused);
     if (b.dataset.all) { sel = null; pick = null; applyVis(); return render(); }
     if (b.dataset.favtog && pick) { toggleFav(favKey(pick)); return render(); }
     if (b.dataset.fav) { const [a, p] = b.dataset.fav.split(":"), o = M[a].pts.find(x => x.userData.p === p && !x.userData.mir); return o && choose(o, true); }
     if (b.dataset.sel) { if (flow) stopFlow(); sel = sel === b.dataset.sel && !opts.sel ? null : b.dataset.sel; if (pick && pick.userData.m !== sel) pick = null; applyVis(); return render(); }
-    if (b.dataset.p) { const o = M[sel].pts.find(x => x.userData.p === b.dataset.p && !x.userData.mir); return o && choose(o, true); }
+    if (b.dataset.p) { const o = M[flow ? flow.id : sel].pts.find(x => x.userData.p === b.dataset.p && !x.userData.mir); return o && choose(o, true); }
     if (b.dataset.play && pick) { const u = pick.userData; if (!opts.onPoint || opts.onPoint(u.m, u.p) === false) location.hash = `#/m/${u.m}?p=${encodeURIComponent(u.p)}`; }
   });
   stage.querySelector(".b3-bar").addEventListener("click", e => {
@@ -191,6 +216,7 @@ function build(host, opts, { geos, data }) {
   /* 點選與滑過 */
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
   const tip = stage.querySelector(".b3-tip");
+  playBtn.addEventListener("click", () => pauseFlow(!flow.paused));
   const RING = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [.7, .7], [-.7, .7], [.7, -.7], [-.7, -.7]];
   // 回傳 {pt} 穴位、{line} 經絡線、{body} 點在身體上、null 點在空白處。線很細，所以在游標周圍多射幾條線找最近的。
   function hit(e, wide) {
@@ -217,13 +243,16 @@ function build(host, opts, { geos, data }) {
     return body ? { body: 1 } : null;
   }
   let down = null;
-  canvas.addEventListener("pointerdown", e => { down = [e.clientX, e.clientY]; fly = null; tip.hidden = true; });
+  let dragging = false;
+  canvas.addEventListener("pointerdown", e => { down = [e.clientX, e.clientY]; dragging = true; fly = null; tip.hidden = true; });
+  const undrag = () => { if (dragging && flow) flow.dir = null; dragging = false; }; addEventListener("pointerup", undrag); addEventListener("pointercancel", undrag);
   canvas.addEventListener("pointerup", e => {
     if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return; down = null;
     const h = hit(e, true);
     if (!h) { if (sel && !opts.sel && !flow) { sel = null; pick = null; applyVis(); render(); } return; } // 點空白處：回到全部經絡
     if (h.pt) return choose(h.pt, false);
     if (!h.line) return;
+    if (flow && h.line === flow.id) return pauseFlow(!flow.paused); // 播放中點這條線：暫停／繼續
     if (flow) stopFlow(); if (sel !== h.line) pick = null; sel = h.line; hoverLine = null; applyVis(); render();
   });
   canvas.addEventListener("dblclick", e => { // 點兩下：以那個位置為中心放大
@@ -242,15 +271,15 @@ function build(host, opts, { geos, data }) {
   /* 穴名標籤：彩色膠囊，顏色跟經絡走；放大到局部時，畫面裡所有經絡的穴位都標出來 */
   const pool = new Map();
   function drawLabels() {
-    const act = flow ? ORDER12[flow.i] : sel, dist = camera.position.distanceTo(controls.target), want = new Set();
-    if (act) M[act].pts.forEach(o => { if (o.userData.key || dist < 620) want.add(o); });
+    const act = flow ? flow.id : sel, dist = camera.position.distanceTo(controls.target), want = new Set();
+    if (act) M[act].pts.forEach(o => { if (o.visible && (flow || o.userData.key || dist < 620)) want.add(o); });
     else if (dist < 520) allPts.forEach(o => { if (o.userData.key || dist < 330) want.add(o); });
-    if (hover) want.add(hover); if (pick && !flow) want.add(pick);
+    if (hover) want.add(hover); if (pick && (!flow || flow.paused)) want.add(pick);
     const w = canvas.clientWidth, h = canvas.clientHeight, list = [], boxes = [];
     want.forEach(o => {
       const p = wpos(o), s = p.clone().project(camera);
       if (wnorm(o).dot(camera.position.clone().sub(p).normalize()) <= .12 || s.z > 1 || Math.abs(s.x) > 1 || Math.abs(s.y) > 1) return;
-      list.push({ o, x: (s.x + 1) / 2 * w, y: (1 - s.y) / 2 * h, z: s.z, pr: o === pick ? 0 : o === hover ? 1 : o.userData.key ? 2 : 3 });
+      list.push({ o, x: (s.x + 1) / 2 * w, y: (1 - s.y) / 2 * h, z: flow ? -o.userData.s : s.z, pr: o === pick ? 0 : o === hover ? 1 : flow || o.userData.key ? 2 : 3 }); // 播放時剛經過的穴位優先標
     });
     list.sort((a, b) => a.pr - b.pr || a.z - b.z);
     const shown = new Set();
@@ -277,11 +306,28 @@ function build(host, opts, { geos, data }) {
     requestAnimationFrame(tick);
     if (fly) { const k = Math.min(1, (now - fly.t0) / 520), e = 1 - Math.pow(1 - k, 3); camera.position.lerpVectors(fly.p0, fly.p1, e); controls.target.lerpVectors(fly.q0, fly.q1, e); if (k >= 1) fly = null; }
     if (flow) {
-      const o = M[ORDER12[flow.i]], dur = Math.min(7, Math.max(3, o.total / 120)); flow.d += Math.min(.1, (now - flow.t) / 1000) / dur * o.total; flow.t = now;
+      const o = M[flow.id], run = !flow.paused && !flow.done;
+      if (run) flow.d += Math.min(.1, (now - flow.t) / 1000) / Math.min(20, Math.max(7, o.total / 40)) * o.total; // 放慢到看得清楚每個穴位
+      flow.t = now;
       let rem = flow.d, head = null;
       o.runs.forEach(r => { const f = Math.min(1, Math.max(0, rem / r.len)); r.geo.setDrawRange(0, Math.floor(f * r.curve.points.length) * 36); if (f > 0 && f < 1 || (f === 1 && !head)) head = r.curve.getPointAt(f); rem -= r.len; });
       if (head) { pulse[0].position.copy(head); pulse[1].position.set(-head.x, head.y, head.z); }
-      if (flow.d >= o.total + 30) { flow.i = (flow.i + 1) % 12; flow.d = 0; applyVis(); render(); }
+      let n = 0, last = null; // 光點走過的穴位逐一出現
+      o.pts.forEach(p => { const v = p.userData.s <= flow.d + 1; p.visible = v; if (v && !p.userData.mir) { n++; if (!last || p.userData.s > last.userData.s) last = p; } });
+      o.rings.forEach(p => p.visible = p.userData.s <= flow.d + 1);
+      if (n !== flow.n) { flow.n = n; const st = panel.querySelector(".b3-stat"); if (st) st.textContent = flowStat(); }
+      if (head && run && !dragging && !fly) { // 鏡頭跟著光點走，並慢慢轉到正對那一段身體表面
+        const want = last ? wnorm(last) : camera.position.clone().sub(controls.target).normalize(); const cur = flow.dir || camera.position.clone().sub(controls.target).normalize();
+        want.y = Math.max(-.2, Math.min(.4, want.y * .3 + .12)); // 不要變成從頭頂或腳底看
+        if (Math.hypot(want.x, want.z) < .5) { want.x += cur.x * .8; want.z += cur.z * .8; } // 腳背、頭頂這種朝上的面：維持原本的水平方向
+        want.normalize(); flow.dir = cur.lerp(want, .03).normalize();
+        const D = THREE.MathUtils.lerp(camDist(), 430, .04); // 先量好距離，再搬鏡頭
+        controls.target.lerp(head, .07); camera.position.copy(controls.target).addScaledVector(flow.dir, D);
+      }
+      if (run && flow.d >= o.total + 30) {
+        if (flow.single) { flow.done = true; flow.paused = true; pulse.forEach(p => p.visible = false); render(); }
+        else { flow.id = ORDER12[(ORDER12.indexOf(flow.id) + 1) % 12]; flow.d = 0; flow.n = -1; applyVis(); render(); }
+      }
     }
     controls.update(); renderer.render(scene, camera); drawLabels();
   }
