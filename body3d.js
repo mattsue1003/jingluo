@@ -38,8 +38,8 @@ function build(host, opts, { geos, data }) {
   const canvas = renderer.domElement; stage.prepend(canvas);
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(30, 1, 10, 6000), Z0 = ZONES["全身"];
   camera.position.set(Z0[0], Z0[1], Z0[3]);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x9a8f80, 1.3));
-  const sun = new THREE.DirectionalLight(0xffffff, 2.1); sun.position.set(-.5, .7, 1); camera.add(sun); scene.add(camera);
+  // 光源跟著鏡頭走，轉到哪個角度明暗色塊都在同一側，像手繪上色
+  const sun = new THREE.DirectionalLight(0xffffff, Math.PI); sun.position.set(-1, .9, .85); camera.add(sun); scene.add(camera);
   const controls = new OrbitControls(camera, canvas);
   controls.target.set(Z0[0], Z0[1], Z0[2]); controls.enableDamping = true; controls.minDistance = 60; controls.maxDistance = 1900;
   // 滾輪預設留給頁面捲動；按住 ⌘／Ctrl（或觸控板兩指開合）才縮放
@@ -47,29 +47,43 @@ function build(host, opts, { geos, data }) {
 
   /* 人體 */
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;
-  const skin = new THREE.MeshStandardMaterial({ color: dark ? 0xa89e92 : 0xe2d8ca, roughness: .78, metalness: 0 });
-  const occ = geos.map(g => { const m = new THREE.Mesh(g, skin); scene.add(m); return m; });
+  // 銅人畫風：不做平滑漸層，只用五階銅色色塊上色，再加深褐色描邊
+  // 色階的切點是「受光程度」（0 背光～1 正對光源）：暗部、過渡、主色、亮面、高光
+  const RAMP = [[.55, 0x7a3a10], [.67, 0xbd6a0e], [.86, 0xea9210], [.965, 0xf7b020], [1.01, 0xffd65e]], RN = 128, rp = new Uint8Array(RN * 4);
+  for (let i = 0; i < RN; i++) { const c = RAMP.find(r => (i + .5) / RN < r[0])[1]; rp.set([c >> 16, c >> 8 & 255, c & 255, 255], i * 4); }
+  const ramp = new THREE.DataTexture(rp, RN, 1); ramp.colorSpace = THREE.SRGBColorSpace; ramp.minFilter = ramp.magFilter = THREE.NearestFilter; ramp.needsUpdate = true;
+  const skin = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: ramp });
+  // three.js 的卡通材質只讀色階圖的紅色頻道，這裡改成讀整個顏色
+  skin.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace("#include <gradientmap_pars_fragment>", THREE.ShaderChunk.gradientmap_pars_fragment.replace("vec3( texture2D( gradientMap, coord ).r )", "texture2D( gradientMap, coord ).rgb")); };
+  const hull = (w, color = 0x3a1a08) => { // 描邊：把模型沿法線撐大一點，只畫背面
+    const m = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide, transparent: true });
+    m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>\n transformed += normalize(normal) * ${w.toFixed(2)};`); };
+    m.customProgramCacheKey = () => "hull" + w; return m;
+  };
+  const edge = hull(1.1);
+  const occ = geos.map(g => { const m = new THREE.Mesh(g, skin); scene.add(m, new THREE.Mesh(g, edge)); return m; });
 
   /* 經絡線與穴位 */
   const M = {}, side = new THREE.Group(), mid = new THREE.Group(), dotG = new THREE.SphereGeometry(1, 12, 10);
   MERIDIANS.forEach(m => {
-    const L = lay[m.id], D = data.meridians[m.id], mat = new THREE.MeshBasicMaterial({ color: m.color, transparent: true }), grp = m.id === "cv" || m.id === "gv" ? mid : side;
+    const L = lay[m.id], D = data.meridians[m.id], mat = new THREE.MeshBasicMaterial({ color: m.color, transparent: true }), omat = hull(.45), grp = m.id === "cv" || m.id === "gv" ? mid : side;
     const R = D.runs.map(flat => {
       const v = []; for (let i = 0; i < flat.length; i += 3) v.push(new V3(flat[i], flat[i + 1], flat[i + 2]));
-      const curve = new THREE.CatmullRomCurve3(v, false, "centripetal"), geo = new THREE.TubeGeometry(curve, v.length, .75, 6);
-      const mesh = new THREE.Mesh(geo, mat); mesh.userData = { m: m.id, tube: 1 }; grp.add(mesh);
+      const curve = new THREE.CatmullRomCurve3(v, false, "centripetal"), geo = new THREE.TubeGeometry(curve, v.length, .9, 6);
+      const mesh = new THREE.Mesh(geo, mat); mesh.userData = { m: m.id, tube: 1 }; grp.add(mesh, new THREE.Mesh(geo, omat));
       return { curve, geo, len: curve.getLength() };
     });
     L.order.forEach(p => {
       const q = D.pts[p]; if (!q) return;
       const d = new THREE.Mesh(dotG, mat), key = L.key.has(p);
       d.position.set(q[0], q[1], q[2]); d.userData = { m: m.id, p, n: [q[3], q[4], q[5]], key, r: key ? 1.25 : .85 }; d.scale.setScalar(d.userData.r); grp.add(d);
+      const o = new THREE.Mesh(dotG, omat); o.position.copy(d.position); o.scale.copy(d.scale); o.userData = { ring: m.id }; grp.add(o);
     });
-    M[m.id] = { mat, runs: R, total: R.reduce((a, r) => a + r.len, 0), tubes: [], pts: [] };
+    M[m.id] = { mat, omat, rings: [], runs: R, total: R.reduce((a, r) => a + r.len, 0), tubes: [], pts: [] };
   });
   const side2 = side.clone(); side2.scale.x = -1; side2.traverse(o => { if (o.userData.m) o.userData.mir = 1; });
   scene.add(side, side2, mid);
-  [side, side2, mid].forEach(g => g.traverse(o => { if (!o.userData.m) return; (o.userData.tube ? M[o.userData.m].tubes : M[o.userData.m].pts).push(o); }));
+  [side, side2, mid].forEach(g => g.traverse(o => { if (o.userData.ring) M[o.userData.ring].rings.push(o); if (!o.userData.m) return; (o.userData.tube ? M[o.userData.m].tubes : M[o.userData.m].pts).push(o); }));
   const allPts = MERIDIANS.flatMap(m => M[m.id].pts), allTubes = MERIDIANS.flatMap(m => M[m.id].tubes);
   const marker = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: dark ? 0xffffff : 0x2b2724, transparent: true, opacity: .32, depthTest: false })); marker.visible = false; scene.add(marker);
   const pulse = [0, 1].map(i => { const p = new THREE.Mesh(new THREE.SphereGeometry(2.6, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffffff })); p.visible = false; scene.add(p); return p; });
@@ -86,8 +100,8 @@ function build(host, opts, { geos, data }) {
       const o = M[m.id]; let op = 1, showPts = true, frac = 1;
       if (flow) { const k = ORDER12.indexOf(m.id); op = k < 0 ? .06 : k < flow.i ? .8 : k === flow.i ? 1 : .2; showPts = k === flow.i; }
       else if (sel) { op = m.id === sel ? 1 : nb.includes(m.id) ? .4 : .07; showPts = m.id === sel; }
-      o.mat.opacity = op; o.mat.depthWrite = op > .3;
-      o.pts.forEach(p => p.visible = showPts);
+      o.mat.opacity = op; o.mat.depthWrite = op > .3; o.omat.opacity = op < .3 ? 0 : op; o.omat.depthWrite = op > .3;
+      o.pts.forEach(p => p.visible = showPts); o.rings.forEach(p => p.visible = showPts);
       o.runs.forEach(r => r.geo.setDrawRange(0, Infinity));
     });
     marker.visible = !!pick && !flow;
@@ -128,7 +142,7 @@ function build(host, opts, { geos, data }) {
           <p>上一條的氣血從這裡接進來，走完後${JUNC[act]}。圖上淡色的兩條就是前後相接的經絡。</p>` : `<p>${act === "cv" ? "任脈走身體前正中線，總管全身的陰經。" : "督脈走身體後正中線，總管全身的陽經。"}任、督在會陰與口唇相接，合成一圈。</p>`}
         <div class="bm-chips">${L.order.map(p => `<button class="bchip${L.key.has(p) ? " key" : ""}${pick && pick.userData.m === act && pick.userData.p === p ? " on" : ""}" data-p="${p}" style="--mc:${m.color}">${p}</button>`).join("")}</div></div>`;
     }
-    h += `<p class="bm-note">人體模型來自開源的 MakeHuman；經絡與穴位是依標誌點換算的相對位置，兩側對稱。實際取穴請看影片與「怎麼找」的說明。</p>`;
+    h += `<p class="bm-note">人體模型來自開源的 MakeHuman，上色是銅人畫風；經絡與穴位是依標誌點換算的相對位置，兩側對稱。實際取穴請看影片與「怎麼找」的說明。</p>`;
     panel.innerHTML = h;
   }
   panel.addEventListener("click", e => {
@@ -180,22 +194,33 @@ function build(host, opts, { geos, data }) {
     canvas.title = h && h.line ? byId[h.line].name : "";
   });
 
-  /* 穴名標籤 */
+  /* 穴名標籤：彩色膠囊，顏色跟經絡走；放大到局部時，畫面裡所有經絡的穴位都標出來 */
   const pool = new Map();
   function drawLabels() {
-    const act = flow ? ORDER12[flow.i] : sel, near = camera.position.distanceTo(controls.target) < 560, want = new Set();
-    if (act) M[act].pts.forEach(o => { if (o.userData.key || near) want.add(o); });
+    const act = flow ? ORDER12[flow.i] : sel, dist = camera.position.distanceTo(controls.target), want = new Set();
+    if (act) M[act].pts.forEach(o => { if (o.userData.key || dist < 620) want.add(o); });
+    else if (dist < 520) allPts.forEach(o => { if (o.userData.key || dist < 330) want.add(o); });
     if (hover) want.add(hover); if (pick && !flow) want.add(pick);
-    const w = canvas.clientWidth, h = canvas.clientHeight; let n = 0;
-    pool.forEach((el, o) => { if (!want.has(o)) el.hidden = true; });
+    const w = canvas.clientWidth, h = canvas.clientHeight, list = [], boxes = [];
     want.forEach(o => {
-      const p = wpos(o), facing = wnorm(o).dot(camera.position.clone().sub(p).normalize()) > .12, s = p.clone().project(camera);
-      let el = pool.get(o);
-      if (!facing || n > 90 || s.z > 1 || Math.abs(s.x) > 1 || Math.abs(s.y) > 1) { if (el) el.hidden = true; return; }
-      if (!el) { el = document.createElement("span"); el.textContent = o.userData.p; labels.append(el); pool.set(o, el); }
-      el.hidden = false; el.className = o === pick ? "on" : o.userData.key ? "key" : ""; n++;
-      el.style.transform = `translate(${((s.x + 1) / 2 * w + 7).toFixed(1)}px, ${((1 - s.y) / 2 * h - 9).toFixed(1)}px)`;
+      const p = wpos(o), s = p.clone().project(camera);
+      if (wnorm(o).dot(camera.position.clone().sub(p).normalize()) <= .12 || s.z > 1 || Math.abs(s.x) > 1 || Math.abs(s.y) > 1) return;
+      list.push({ o, x: (s.x + 1) / 2 * w, y: (1 - s.y) / 2 * h, z: s.z, pr: o === pick ? 0 : o === hover ? 1 : o.userData.key ? 2 : 3 });
     });
+    list.sort((a, b) => a.pr - b.pr || a.z - b.z);
+    const shown = new Set();
+    for (const l of list) { // 互相重疊的只留優先的那個；右邊放不下就放左邊
+      const bw = l.o.userData.p.length * 12.5 + 14; let x = l.o.userData.mir ? l.x - bw - 6 : l.x + 6, y = l.y - 10;
+      const clash = (x, y) => boxes.some(b => x < b[0] + b[2] + 2 && x + bw + 2 > b[0] && y < b[1] + 20 && y + 20 > b[1]);
+      if (clash(x, y)) { x = l.o.userData.mir ? l.x + 6 : l.x - bw - 6; if (clash(x, y)) { if (l.pr > 1) continue; } }
+      if (shown.size > 110) break;
+      boxes.push([x, y, bw]); shown.add(l.o);
+      let el = pool.get(l.o);
+      if (!el) { el = document.createElement("span"); el.textContent = l.o.userData.p; el.style.setProperty("--mc", byId[l.o.userData.m].color); labels.append(el); pool.set(l.o, el); }
+      el.hidden = false; el.className = l.o === pick ? "on" : l.o.userData.key ? "key" : "";
+      el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    }
+    pool.forEach((el, o) => { if (!shown.has(o)) el.hidden = true; });
   }
 
   /* 主迴圈 */

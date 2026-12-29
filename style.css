@@ -185,9 +185,10 @@ footer p { margin: 2px 0; }
 .b3-stage { height: min(76vh, 760px); min-height: 420px; }
 .b3-stage canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; outline: none; }
 .b3-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.b3-labels span { position: absolute; left: 0; top: 0; font-size: 12px; line-height: 1.3; padding: 0 4px; border-radius: 4px; white-space: nowrap;
-  background: color-mix(in srgb, var(--card) 82%, transparent); color: var(--ink); will-change: transform; }
-.b3-labels span.key { font-weight: 600; } .b3-labels span.on { background: var(--ink); color: var(--card); font-weight: 600; z-index: 2; }
+.b3-labels span { position: absolute; left: 0; top: 0; font-size: 11.5px; line-height: 18px; height: 18px; padding: 0 7px; border-radius: 999px; white-space: nowrap;
+  background: var(--mc, var(--ink)); color: #fff; font-weight: 600; letter-spacing: .02em; box-shadow: 0 0 0 1.5px rgba(255,255,255,.85), 0 1px 3px rgba(60,26,8,.35); opacity: .93; }
+.b3-labels span.key { opacity: 1; } .b3-labels span.on { background: #2b1a10; color: #ffd052; z-index: 2; opacity: 1; box-shadow: 0 0 0 2px #ffd052, 0 2px 6px rgba(0,0,0,.4); }
+.b3 .b3-stage { background: radial-gradient(ellipse at 50% 38%, #fffdf6 0%, #fbf3e2 62%, #f3e6cc 100%); }
 .b3-bar { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
 .b3-bar span { display: inline-flex; background: color-mix(in srgb, var(--card) 90%, transparent); border: 1px solid var(--line); border-radius: 999px; padding: 2px; }
 .b3-bar button { border: 0; background: transparent; border-radius: 999px; padding: 1px 9px; font-size: 13px; }
