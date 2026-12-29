@@ -4,9 +4,6 @@
   --serif: "Songti TC", "Noto Serif TC", "PMingLiU", serif;
   --sans: -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
 }
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #1c1a18; --card: #262320; --ink: #ece6dc; --mute: #a59c90; --line: #3a3530; --soft: #2f2b27; --accent: #e08a76; }
-}
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.75 var(--sans); }
@@ -182,7 +179,7 @@ footer p { margin: 2px 0; }
 .bm-tabs { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; margin-bottom: 12px; background: var(--bg); }
 .bm-tabs button { border: 0; background: transparent; border-radius: 999px; padding: 2px 14px; font-size: 14px; color: var(--mute); }
 .bm-tabs button.on { background: var(--accent); color: #fff; }
-.b3-stage { height: min(76vh, 760px); min-height: 420px; }
+.b3-stage { height: min(70vh, 720px); min-height: 420px; }
 .b3-stage canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; outline: none; }
 .b3-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .b3-labels span { position: absolute; left: 0; top: 0; font-size: 11.5px; line-height: 18px; height: 18px; padding: 0 7px; border-radius: 999px; white-space: nowrap;
@@ -196,3 +193,87 @@ footer p { margin: 2px 0; }
 .b3-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 12px; } .b3-flow small { flex: 1 1 14em; font-size: 13px; color: var(--mute); line-height: 1.5; }
 .b3-chain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 6px; } .b3-chain span { color: var(--mute); } .b3-chain b { color: var(--mc); }
 @media (max-width: 920px) { .b3-stage { height: 64vh; } }
+
+/* 3D 圖：提示、最愛、手機版 */
+.b3-tip { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; color: #fff; font-size: 12.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px; white-space: nowrap; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+.b3-bar button { min-height: 30px; } .b3-bar button[data-reset] { font-weight: 600; color: var(--accent); }
+.b3-acts { display: flex; flex-wrap: wrap; gap: 8px; } .b3-fav.on { background: #2b1a10; color: #ffd052; border-color: #2b1a10; }
+.b3-favs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 10px; } .b3-favs b { font-size: 13.5px; margin-right: 2px; }
+.b3-all { font-weight: 600; }
+@media (max-width: 920px) {
+  .b3-stage { height: 58vh; min-height: 380px; }
+  .b3-bar { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; left: 0; right: 0; padding: 0 8px; }
+  .b3-bar::-webkit-scrollbar { display: none; } .b3-bar span { flex: none; } .b3-bar button { min-height: 36px; padding: 1px 11px; font-size: 14px; white-space: nowrap; }
+  .b3 .bchip, .b3 .bm-name { min-height: 34px; padding-top: 3px; padding-bottom: 3px; }
+}
+
+/* ===== 海報風：泛黃宣紙底、棕墨字、朱紅印、米色雲形留白 ===== */
+:root {
+  --bg: #e3d0a8; --card: #faf2de; --ink: #3a2413; --mute: #7a6144; --line: #cdb68a; --soft: #ecdcb8;
+  --accent: #7b3f17; --mc: #7b3f17; --seal: #b3281c;
+  --brush: "LXGW WenKai TC", "Kaiti TC", "BiauKai", "DFKai-SB", "KaiTi", serif;
+  --serif: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+  --sans: "Noto Serif TC", "Songti TC", "PingFang TC", "Microsoft JhengHei", serif;
+}
+html { background: #dcc698; }
+body { color: var(--ink);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42  0 0 0 0 .28  0 0 0 0 .12  0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(1200px 700px at 78% -8%, rgba(255,246,220,.75), transparent 62%),
+    radial-gradient(900px 620px at -6% 34%, rgba(160,110,50,.22), transparent 60%),
+    linear-gradient(180deg, #e9d8b2 0%, #dfc99c 55%, #d6bd8c 100%);
+  background-attachment: fixed; }
+h1, h2, h3 { font-family: var(--brush); color: #5a2e10; letter-spacing: .04em; }
+.top { background: color-mix(in srgb, #e9d8b2 90%, transparent); border-bottom: 1px solid #b99f6c; box-shadow: 0 1px 0 rgba(255,250,230,.6) inset; }
+.brand { font-family: var(--brush); font-size: 22px; color: #5a2e10; letter-spacing: .08em; }
+.seal { background: var(--seal); border-radius: 5px; font-family: var(--brush); box-shadow: inset 0 0 0 2px rgba(255,235,210,.35); transform: rotate(-3deg); }
+.search input { background: #fbf4e2; border-color: #c2a876; }
+.search input:focus { outline: 2px solid #a8672a; outline-offset: 1px; }
+.top nav a { font-family: var(--brush); font-size: 17px; } .top nav a:hover { background: #7b3f17; color: #fbf1da; }
+.notice { background: #7b3f17; color: #f6e8c8; border-bottom: 0; letter-spacing: .04em; }
+main { padding-top: 34px; }
+footer { border-top: 1px solid #b99f6c; }
+
+/* 首頁主視覺：米色雲形留白＋毛筆標題＋朱紅圓 */
+.hero { position: relative; background: radial-gradient(ellipse at 30% 40%, #fffaea 0%, #faf0d8 60%, #f3e4c2 100%); border-radius: 46% 54% 40px 40px / 70px 70px 40px 40px; padding: 44px 44px 36px; box-shadow: 0 14px 40px rgba(110,70,20,.18), inset 0 0 0 1px rgba(255,255,255,.6); }
+.hero h1 { position: relative; display: inline-block; white-space: nowrap; font-size: clamp(34px, 4.5vw, 56px); font-weight: 700; letter-spacing: .1em; color: #7b3f17; text-shadow: 1px 1px 0 rgba(90,46,16,.25); margin-bottom: 10px; }
+.hero h1::before { content: ""; position: absolute; left: -.34em; top: -.3em; width: 1.05em; height: 1.05em; border: .075em solid var(--seal); border-right-color: transparent; border-radius: 50%; transform: rotate(-28deg); opacity: .9; }
+.hero h1::after { content: "養生"; position: absolute; right: -1.5em; top: .1em; font-size: .2em; letter-spacing: 0; line-height: 1.15; writing-mode: vertical-rl; background: var(--seal); color: #fbe9d0; padding: .35em .22em; border-radius: 3px; text-shadow: none; }
+.hero p { color: #5c4429; font-size: 16.5px; }
+.hero .how b { background: #7b3f17; color: #f6e8c8; font-family: var(--serif); }
+
+/* 區塊標題：棕底米字的小牌，像海報上的「初伏、中伏」 */
+.sec-title { align-items: center; margin-top: 40px; }
+.sec-title h2 { background: #7b3f17; color: #f8ecd0; padding: 3px 16px 4px; border-radius: 8px; font-size: 22px; box-shadow: 0 2px 0 #55290c; white-space: nowrap; }
+.sec-title span { color: #5c4429; font-size: 14.5px; }
+.block, .mcard { background: var(--card); border-color: #cdb68a; box-shadow: 0 6px 20px rgba(110,70,20,.10); }
+.block > h2 { font-size: 22px; padding-bottom: 6px; border-bottom: 1px solid #d9c59c; }
+.block > h2 small { font-family: var(--serif); }
+.mcard { border-left-width: 1px; border-top: 5px solid var(--mc); border-radius: 14px; }
+.mcard h3 { font-size: 23px; } .mcard:hover { box-shadow: 0 12px 26px rgba(110,70,20,.2); }
+.tag { background: #ead9b4; color: #6a4a26; border: 1px solid #d6c092; }
+.bar { background: #e3d0a8; }
+.btn { border-color: var(--mc); font-family: var(--serif); padding: 3px 14px; background: #fdf7e6; }
+.chip, .bchip, .bm-name { background: #fdf7e6; border-color: #cdb68a; }
+.bm-tabs { background: #ead9b4; }
+.bm-stage { background: #f6ecd2; border-color: #cdb68a; }
+.b3 .b3-stage { background: radial-gradient(ellipse at 50% 36%, #fffbee 0%, #f8eed6 58%, #ecdbb4 100%); }
+.b3-bar span { background: rgba(253,247,230,.94); border-color: #c2a876; box-shadow: 0 2px 8px rgba(110,70,20,.15); }
+.b3-bar button:hover { background: #7b3f17; color: #f8ecd0; }
+.b3-bar button[data-reset] { color: var(--seal); }
+.bm-card { box-shadow: 0 4px 14px rgba(110,70,20,.12); } .bm-card-h h3 { font-size: 24px; }
+.bm-h h3 { font-size: 22px; }
+.clock .mid { fill: #5a2e10; font-family: var(--brush); }
+.filewarn { background: #f6e3a8; }
+::selection { background: #7b3f17; color: #f8ecd0; }
+@media (max-width: 920px) {
+  .hero { border-radius: 30px; padding: 28px 22px 24px; } .hero h1 { font-size: clamp(30px, 9.4vw, 44px); letter-spacing: .04em; } .hero h1::after { display: none; }
+  .sec-title { flex-wrap: wrap; gap: 6px 10px; }
+}
+@media (max-width: 920px) {
+  .top { gap: 6px 8px; padding: 6px 12px; } .brand { font-size: 19px; gap: 7px; } .seal { width: 28px; height: 28px; font-size: 16px; }
+  .top nav a { padding: 6px 8px; font-size: 16px; } .search input { padding: 6px 14px; }
+  .notice { font-size: 12.5px; padding: 5px 12px; }
+  main { padding: 20px 12px 48px; } .block { padding: 14px 12px; }
+  .b3-bar span:last-child { order: -1; }
+}

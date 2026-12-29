@@ -27,10 +27,10 @@ window.bodyMap3D = function (host, opts = {}) {
 };
 
 function build(host, opts, { geos, data }) {
-  const lay = bodyLayout(), byId = Object.fromEntries(MERIDIANS.map(m => [m.id, m])), ZONES = data.zones;
+  const lay = bodyLayout(), byId = Object.fromEntries(MERIDIANS.map(m => [m.id, m])), ZONES = { ...data.zones, 全身: [0, -300, 0, 1260] }; // 全身視角往下留空間給底部按鈕列
   host.classList.add("b3");
   host.innerHTML = `<div class="bm-stage b3-stage"><div class="b3-labels"></div>
-      <div class="b3-bar"><span>${Object.keys(VIEWS).map(k => `<button data-view="${k}">${k}</button>`).join("")}</span><span>${Object.keys(ZONES).map(k => `<button data-zone="${k}">${k}</button>`).join("")}</span><span><button data-zoom="0.8">＋</button><button data-zoom="1.25">－</button></span></div>
+      <div class="b3-bar"><span>${Object.keys(VIEWS).map(k => `<button data-view="${k}">${k}</button>`).join("")}</span><span>${Object.keys(ZONES).map(k => `<button data-zone="${k}">${k}</button>`).join("")}</span><span><button data-zoom="0.8" aria-label="放大">＋</button><button data-zoom="1.25" aria-label="縮小">－</button><button data-reset="1">⟲ 還原</button></span></div><div class="b3-tip" hidden></div>
     </div><div class="bm-panel"></div>`;
   const stage = host.querySelector(".b3-stage"), panel = host.querySelector(".bm-panel"), labels = host.querySelector(".b3-labels");
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -42,8 +42,23 @@ function build(host, opts, { geos, data }) {
   const sun = new THREE.DirectionalLight(0xffffff, Math.PI); sun.position.set(-1, .9, .85); camera.add(sun); scene.add(camera);
   const controls = new OrbitControls(camera, canvas);
   controls.target.set(Z0[0], Z0[1], Z0[2]); controls.enableDamping = true; controls.minDistance = 60; controls.maxDistance = 1900;
-  // 滾輪預設留給頁面捲動；按住 ⌘／Ctrl（或觸控板兩指開合）才縮放
-  stage.addEventListener("wheel", e => { if (!(e.ctrlKey || e.metaKey)) e.stopPropagation(); }, true);
+  /* 縮放：觸控兩指開合交給 OrbitControls；滾輪與觸控板手勢在這裡處理。
+     觸控板兩指開合（或 ⌘／Ctrl＋滾輪）一律縮放；一般滾輪要先在圖上按過一下才縮放，
+     游標移出圖外就恢復成捲動頁面，免得捲頁面時被圖卡住。 */
+  const coarse = matchMedia("(pointer: coarse)").matches;
+  let active = false;
+  const camDist = () => camera.position.distanceTo(controls.target);
+  const setDist = d => { fly = null; const v = camera.position.clone().sub(controls.target).normalize(); camera.position.copy(controls.target).addScaledVector(v, Math.min(1900, Math.max(60, d))); };
+  stage.addEventListener("wheel", e => {
+    e.stopPropagation(); const pinch = e.ctrlKey || e.metaKey; if (!pinch && !active) return;
+    e.preventDefault(); setDist(camDist() * Math.exp(e.deltaY * (e.deltaMode ? .05 : e.ctrlKey ? .012 : .0018)));
+  }, { capture: true, passive: false });
+  stage.addEventListener("pointerdown", () => active = true); stage.addEventListener("pointerleave", () => active = false);
+  if (!navigator.maxTouchPoints) { // 桌面版 Safari 的觸控板開合不走滾輪事件
+    let g0 = 0;
+    stage.addEventListener("gesturestart", e => { e.preventDefault(); g0 = camDist(); });
+    stage.addEventListener("gesturechange", e => { e.preventDefault(); setDist(g0 / e.scale); });
+  }
 
   /* 人體 */
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;
@@ -55,18 +70,20 @@ function build(host, opts, { geos, data }) {
   const skin = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: ramp });
   // three.js 的卡通材質只讀色階圖的紅色頻道，這裡改成讀整個顏色
   skin.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace("#include <gradientmap_pars_fragment>", THREE.ShaderChunk.gradientmap_pars_fragment.replace("vec3( texture2D( gradientMap, coord ).r )", "texture2D( gradientMap, coord ).rgb")); };
-  const hull = (w, color = 0x3a1a08) => { // 描邊：把模型沿法線撐大一點，只畫背面
-    const m = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide, transparent: true });
-    m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>\n transformed += normalize(normal) * ${w.toFixed(2)};`); };
-    m.customProgramCacheKey = () => "hull" + w; return m;
+  // 讓材質能沿法線「長胖」：描邊用它撐大後只畫背面；選中的經絡用它把線加粗
+  const fat = (m, w) => {
+    m.userData.w = { value: w };
+    m.onBeforeCompile = sh => { sh.uniforms.uW = m.userData.w; sh.vertexShader = "uniform float uW;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n transformed += normalize(normal) * uW;"); };
+    m.customProgramCacheKey = () => "fat"; return m;
   };
+  const hull = (w, color = 0x3a1a08) => fat(new THREE.MeshBasicMaterial({ color, side: THREE.BackSide, transparent: true }), w);
   const edge = hull(1.1);
   const occ = geos.map(g => { const m = new THREE.Mesh(g, skin); scene.add(m, new THREE.Mesh(g, edge)); return m; });
 
   /* 經絡線與穴位 */
   const M = {}, side = new THREE.Group(), mid = new THREE.Group(), dotG = new THREE.SphereGeometry(1, 12, 10);
   MERIDIANS.forEach(m => {
-    const L = lay[m.id], D = data.meridians[m.id], mat = new THREE.MeshBasicMaterial({ color: m.color, transparent: true }), omat = hull(.45), grp = m.id === "cv" || m.id === "gv" ? mid : side;
+    const L = lay[m.id], D = data.meridians[m.id], mat = fat(new THREE.MeshBasicMaterial({ color: m.color, transparent: true }), 0), omat = hull(.45), grp = m.id === "cv" || m.id === "gv" ? mid : side;
     const R = D.runs.map(flat => {
       const v = []; for (let i = 0; i < flat.length; i += 3) v.push(new V3(flat[i], flat[i + 1], flat[i + 2]));
       const curve = new THREE.CatmullRomCurve3(v, false, "centripetal"), geo = new THREE.TubeGeometry(curve, v.length, .9, 6);
@@ -89,7 +106,7 @@ function build(host, opts, { geos, data }) {
   const pulse = [0, 1].map(i => { const p = new THREE.Mesh(new THREE.SphereGeometry(2.6, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffffff })); p.visible = false; scene.add(p); return p; });
 
   /* 狀態 */
-  let sel = opts.sel || null, pick = null, hover = null, flow = null, fly = null, dead = false;
+  let sel = opts.sel || null, pick = null, hover = null, hoverLine = null, flow = null, fly = null, dead = false;
   const wpos = o => o.getWorldPosition(new V3());
   const wnorm = o => new V3(o.userData.mir ? -o.userData.n[0] : o.userData.n[0], o.userData.n[1], o.userData.n[2]);
   const neigh = id => { const i = ORDER12.indexOf(id); return i < 0 ? [] : [ORDER12[(i + 11) % 12], ORDER12[(i + 1) % 12]]; };
@@ -99,10 +116,11 @@ function build(host, opts, { geos, data }) {
     MERIDIANS.forEach(m => {
       const o = M[m.id]; let op = 1, showPts = true, frac = 1;
       if (flow) { const k = ORDER12.indexOf(m.id); op = k < 0 ? .06 : k < flow.i ? .8 : k === flow.i ? 1 : .2; showPts = k === flow.i; }
-      else if (sel) { op = m.id === sel ? 1 : nb.includes(m.id) ? .4 : .07; showPts = m.id === sel; }
-      o.mat.opacity = op; o.mat.depthWrite = op > .3; o.omat.opacity = op < .3 ? 0 : op; o.omat.depthWrite = op > .3;
+      else if (sel) { op = m.id === sel ? 1 : m.id === hoverLine ? .9 : nb.includes(m.id) ? .55 : .42; showPts = m.id === sel; } // 其他經絡變淡但仍看得到、點得到
+      o.mat.opacity = op; o.mat.depthWrite = op > .3; o.omat.opacity = op < .6 ? 0 : op;
+      const big = !flow && sel === m.id ? .7 : m.id === hoverLine ? .4 : 0; o.mat.userData.w.value = big; o.omat.userData.w.value = big + .45; // 選中的線加粗 o.omat.depthWrite = op > .3;
       o.pts.forEach(p => p.visible = showPts); o.rings.forEach(p => p.visible = showPts);
-      o.runs.forEach(r => r.geo.setDrawRange(0, Infinity));
+      if (!flow) o.runs.forEach(r => r.geo.setDrawRange(0, Infinity));
     });
     marker.visible = !!pick && !flow;
     if (pick) { marker.position.copy(wpos(pick)); marker.scale.setScalar(pick.userData.r * 2.3); }
@@ -119,28 +137,35 @@ function build(host, opts, { geos, data }) {
     applyVis(); render();
   }
   function startFlow() { pick = null; flow = { i: 0, d: 0, t: performance.now() }; pulse.forEach(p => p.visible = true); controls.autoRotate = true; controls.autoRotateSpeed = 3; applyVis(); render(); }
+  function reset() { if (flow) stopFlow(); sel = opts.sel || null; pick = null; flyTo(new V3(Z0[0], Z0[1], Z0[2]), new V3(...VIEWS["正面"]), Z0[3]); applyVis(); render(); }
   function stopFlow() { if (flow) sel = ORDER12[flow.i]; flow = null; controls.autoRotate = false; pulse.forEach(p => p.visible = false); applyVis(); }
+
+  /* 我的最愛：存在這台裝置的瀏覽器裡 */
+  const favs = () => { try { return JSON.parse(localStorage.getItem("jl.fav")) || []; } catch { return []; } };
+  const favKey = o => o.userData.m + ":" + o.userData.p;
+  function toggleFav(k) { const f = favs(), i = f.indexOf(k); i < 0 ? f.push(k) : f.splice(i, 1); try { localStorage.setItem("jl.fav", JSON.stringify(f)); } catch { /* 無痕模式略過 */ } }
 
   /* 右側面板 */
   function render() {
     const act = flow ? ORDER12[flow.i] : sel, m = act && byId[act];
-    let h = "";
+    let h = ""; const F = favs().filter(k => { const [a, p] = k.split(":"); return byId[a] && lay[a].pos[p]; });
     if (pick && !flow) {
       const pm = byId[pick.userData.m], p = pick.userData.p, k = pm.key.find(x => x.n === p);
       h += `<div class="bm-card" style="--mc:${pm.color}"><div class="bm-card-h"><h3>${p}</h3>${k ? `<code>${k.c}</code>` : ""}<span class="tag">${pm.name}</span></div>
         ${k ? `<dl><dt>怎麼找</dt><dd>${k.loc}</dd><dt>怎麼按</dt><dd>${k.press}</dd><dt>保養</dt><dd>${k.use}</dd></dl>` : `<p>這個穴位沒有列入重點穴位，位置請看影片示範。</p>`}
-        <button class="btn" data-play="1">▶ 看位置影片</button></div>`;
+        <div class="b3-acts"><button class="btn" data-play="1">▶ 看位置影片</button><button class="btn b3-fav${F.includes(favKey(pick)) ? " on" : ""}" data-favtog="1">${F.includes(favKey(pick)) ? "★ 已加入最愛" : "☆ 加入我的最愛"}</button></div></div>`;
     }
-    h += `<div class="bm-h"><h3>3D 人體經絡圖</h3><span>拖曳旋轉・兩指或 ⌘/Ctrl＋滾輪縮放・點經絡線或穴位</span></div>
+    h += `<div class="bm-h"><h3>3D 人體經絡圖</h3><span>${coarse ? "一指拖曳旋轉・兩指開合縮放・點兩下放大該處・點經絡線切換" : "拖曳旋轉・觸控板兩指開合或滾輪縮放・點兩下放大該處・點經絡線切換、點空白處顯示全部"}</span></div>
       <div class="b3-flow"><button class="btn${flow ? " on" : ""}" data-flow="1" style="--mc:var(--accent)">${flow ? "■ 停止" : "▶ 播放十二經流注"}</button>
         <small>${flow ? `第 ${flow.i + 1}／12 條：${m.name}${m.time !== "—" ? "（" + m.time + "）" : ""}，${JUNC[act]}。` : "氣血依序走完十二條經：肺 → 大腸 → 胃 → 脾 → 心 → 小腸 → 膀胱 → 腎 → 心包 → 三焦 → 膽 → 肝，再回到肺。"}</small></div>
-      <div class="bm-legend">${MERIDIANS.map(x => `<button class="bm-name${x.id === act ? " on" : ""}" data-sel="${x.id}" style="--mc:${x.color}"><i></i>${x.short}</button>`).join("")}</div>`;
+      ${F.length ? `<div class="b3-favs"><b>★ 我的最愛</b>${F.map(k => { const [a, p] = k.split(":"); return `<button class="bchip key${pick && favKey(pick) === k ? " on" : ""}" data-fav="${k}" style="--mc:${byId[a].color}">${p}</button>`; }).join("")}</div>` : ""}
+      <div class="bm-legend">${sel && !opts.sel && !flow ? `<button class="bm-name b3-all" data-all="1">顯示全部</button>` : ""}${MERIDIANS.map(x => `<button class="bm-name${x.id === act ? " on" : ""}" data-sel="${x.id}" style="--mc:${x.color}"><i></i>${x.short}</button>`).join("")}</div>`;
     if (m) {
       const nb = neigh(act), L = lay[act];
       h += `<div class="bm-m on" style="--mc:${m.color}"><div class="bm-m-h"><b>${m.name}</b><small>${m.flow}</small><a href="#/m/${act}">整條 ›</a></div><p>${m.summary}</p>
         ${nb.length ? `<div class="b3-chain"><button class="bm-name" data-sel="${nb[0]}" style="--mc:${byId[nb[0]].color}"><i></i>${byId[nb[0]].short}</button><span>→</span><b>${m.short}</b><span>→</span><button class="bm-name" data-sel="${nb[1]}" style="--mc:${byId[nb[1]].color}"><i></i>${byId[nb[1]].short}</button></div>
           <p>上一條的氣血從這裡接進來，走完後${JUNC[act]}。圖上淡色的兩條就是前後相接的經絡。</p>` : `<p>${act === "cv" ? "任脈走身體前正中線，總管全身的陰經。" : "督脈走身體後正中線，總管全身的陽經。"}任、督在會陰與口唇相接，合成一圈。</p>`}
-        <div class="bm-chips">${L.order.map(p => `<button class="bchip${L.key.has(p) ? " key" : ""}${pick && pick.userData.m === act && pick.userData.p === p ? " on" : ""}" data-p="${p}" style="--mc:${m.color}">${p}</button>`).join("")}</div></div>`;
+        <div class="bm-chips">${L.order.map(p => `<button class="bchip${L.key.has(p) ? " key" : ""}${pick && pick.userData.m === act && pick.userData.p === p ? " on" : ""}" data-p="${p}" style="--mc:${m.color}">${F.includes(act + ":" + p) ? "★ " : ""}${p}</button>`).join("")}</div></div>`;
     }
     h += `<p class="bm-note">人體模型來自開源的 MakeHuman，上色是銅人畫風；經絡與穴位是依標誌點換算的相對位置，兩側對稱。實際取穴請看影片與「怎麼找」的說明。</p>`;
     panel.innerHTML = h;
@@ -148,6 +173,9 @@ function build(host, opts, { geos, data }) {
   panel.addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.flow) { flow ? stopFlow() : startFlow(); return render(); }
+    if (b.dataset.all) { sel = null; pick = null; applyVis(); return render(); }
+    if (b.dataset.favtog && pick) { toggleFav(favKey(pick)); return render(); }
+    if (b.dataset.fav) { const [a, p] = b.dataset.fav.split(":"), o = M[a].pts.find(x => x.userData.p === p && !x.userData.mir); return o && choose(o, true); }
     if (b.dataset.sel) { if (flow) stopFlow(); sel = sel === b.dataset.sel && !opts.sel ? null : b.dataset.sel; if (pick && pick.userData.m !== sel) pick = null; applyVis(); return render(); }
     if (b.dataset.p) { const o = M[sel].pts.find(x => x.userData.p === b.dataset.p && !x.userData.mir); return o && choose(o, true); }
     if (b.dataset.play && pick) { const u = pick.userData; if (!opts.onPoint || opts.onPoint(u.m, u.p) === false) location.hash = `#/m/${u.m}?p=${encodeURIComponent(u.p)}`; }
@@ -156,43 +184,60 @@ function build(host, opts, { geos, data }) {
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.view) flyTo(controls.target, new V3(...VIEWS[b.dataset.view]));
     if (b.dataset.zone) { const z = ZONES[b.dataset.zone]; flyTo(new V3(z[0], z[1], z[2]), null, z[3]); }
+    if (b.dataset.reset) return reset();
     if (b.dataset.zoom) flyTo(controls.target, null, Math.min(1900, Math.max(70, camera.position.distanceTo(controls.target) * b.dataset.zoom)));
   });
 
   /* 點選與滑過 */
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-  function hit(e) {
-    const r = canvas.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+  const tip = stage.querySelector(".b3-tip");
+  const RING = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [.7, .7], [-.7, .7], [.7, -.7], [-.7, -.7]];
+  // 回傳 {pt} 穴位、{line} 經絡線、{body} 點在身體上、null 點在空白處。線很細，所以在游標周圍多射幾條線找最近的。
+  function hit(e, wide) {
+    const r = canvas.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, tol = coarse ? 20 : 13;
     let cands = [];
     for (const o of allPts) {
-      if (!o.visible || M[o.userData.m].mat.opacity < .3) continue;
+      if (!o.visible || M[o.userData.m].mat.opacity < .6) continue;
       const w = wpos(o); if (wnorm(o).dot(camera.position.clone().sub(w)) <= 0) continue;
       const s = w.clone().project(camera), d = Math.hypot((s.x + 1) / 2 * r.width - px, (1 - s.y) / 2 * r.height - py);
-      if (d < 13) cands.push({ o, d, w });
+      if (d < tol) cands.push({ o, d, w });
     }
     cands.sort((a, b) => a.d - b.d);
     for (const c of cands.slice(0, 4)) { // 被身體其他部位擋住的不算
       const dir = c.w.clone().sub(camera.position), dist = dir.length(); ray.set(camera.position, dir.normalize());
       const h = ray.intersectObjects(occ, false)[0]; if (!h || h.distance > dist - 4) return { pt: c.o };
     }
-    ndc.set(px / r.width * 2 - 1, 1 - py / r.height * 2); ray.setFromCamera(ndc, camera);
-    const h = ray.intersectObjects(occ.concat(allTubes), false)[0];
-    return h && h.object.userData.tube && M[h.object.userData.m].mat.opacity > .05 ? { line: h.object.userData.m } : null;
+    const targets = occ.concat(allTubes), rad = coarse ? 12 : 6; let body = false;
+    for (const [ox, oy] of (wide ? RING.concat(RING.slice(1).map(v => [v[0] * 2, v[1] * 2])) : RING.slice(0, 5))) {
+      ndc.set((px + ox * rad) / r.width * 2 - 1, 1 - (py + oy * rad) / r.height * 2); ray.setFromCamera(ndc, camera);
+      const h = ray.intersectObjects(targets, false)[0]; if (!h) continue;
+      if (h.object.userData.tube) return { line: h.object.userData.m };
+      body = true;
+    }
+    return body ? { body: 1 } : null;
   }
   let down = null;
-  canvas.addEventListener("pointerdown", e => { down = [e.clientX, e.clientY]; fly = null; });
+  canvas.addEventListener("pointerdown", e => { down = [e.clientX, e.clientY]; fly = null; tip.hidden = true; });
   canvas.addEventListener("pointerup", e => {
-    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return; down = null;
-    const h = hit(e); if (!h) return;
+    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return; down = null;
+    const h = hit(e, true);
+    if (!h) { if (sel && !opts.sel && !flow) { sel = null; pick = null; applyVis(); render(); } return; } // 點空白處：回到全部經絡
     if (h.pt) return choose(h.pt, false);
-    if (flow) stopFlow(); if (sel !== h.line) pick = null; sel = h.line; applyVis(); render();
+    if (!h.line) return;
+    if (flow) stopFlow(); if (sel !== h.line) pick = null; sel = h.line; hoverLine = null; applyVis(); render();
+  });
+  canvas.addEventListener("dblclick", e => { // 點兩下：以那個位置為中心放大
+    const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); ray.setFromCamera(ndc, camera);
+    const h = ray.intersectObjects(occ, false)[0]; if (h) flyTo(h.point, null, Math.max(110, camDist() * .5));
   });
   let lastMove = 0;
   canvas.addEventListener("pointermove", e => {
-    if (e.buttons || performance.now() - lastMove < 40) return; lastMove = performance.now();
-    const h = hit(e); hover = h && h.pt || null; canvas.style.cursor = h ? "pointer" : "grab";
-    canvas.title = h && h.line ? byId[h.line].name : "";
+    if (e.pointerType !== "mouse" || e.buttons || performance.now() - lastMove < 50) return; lastMove = performance.now();
+    const h = hit(e, false), hl = h && h.line && h.line !== sel ? h.line : null; hover = h && h.pt || null; canvas.style.cursor = h && (h.pt || h.line) ? "pointer" : "grab";
+    if (hl !== hoverLine) { hoverLine = hl; if (!flow) applyVis(); }
+    if (h && h.line) { const r = stage.getBoundingClientRect(), m = byId[h.line]; tip.textContent = m.name + (h.line === sel ? "" : "（點一下切換）"); tip.style.background = m.color; tip.style.transform = `translate(${e.clientX - r.left + 14}px, ${e.clientY - r.top + 14}px)`; tip.hidden = false; } else tip.hidden = true;
   });
+  canvas.addEventListener("pointerleave", () => { tip.hidden = true; if (hoverLine) { hoverLine = null; if (!flow) applyVis(); } });
 
   /* 穴名標籤：彩色膠囊，顏色跟經絡走；放大到局部時，畫面裡所有經絡的穴位都標出來 */
   const pool = new Map();
