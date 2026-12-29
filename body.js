@@ -129,7 +129,7 @@ const BODY = {
   }
 
   const SVG_NS = "http://www.w3.org/2000/svg";
-  const FULL = [0, -2, 440, 536];
+  const FULL = [0, -9, 440, 550]; // 與底圖 img/body2d.jpg（4:5）同一個範圍
 
   window.bodyMap = function (host, opts = {}) {
     const lay = layout(), byId = Object.fromEntries(MERIDIANS.map(m => [m.id, m]));
@@ -153,7 +153,7 @@ const BODY = {
     host.innerHTML = `
       <div class="bm-stage">
         <svg viewBox="${FULL.join(" ")}" role="img" aria-label="人體經絡示意圖，正面與背面">
-          <g>${figure(false)}</g><g transform="translate(240,0)">${figure(true)}</g>
+          <g class="old">${"<g>" + figure(false) + "</g><g transform=\"translate(240,0)\">" + figure(true) + "</g>"}</g><image class="bm-art" href="img/body2d.jpg" x="0" y="-9" width="440" height="550" preserveAspectRatio="none"/>
           <text class="cap" x="100" y="530" text-anchor="middle">正面</text><text class="cap" x="340" y="530" text-anchor="middle">背面</text>
           <g class="mirror">${mirror}</g><g class="lines">${lines}</g><g class="pts">${pts}</g>
         </svg>

@@ -219,9 +219,11 @@
         <p>穴位按壓是日常保養，目標是「舒服地痠脹」，不是忍痛。先學會量位置、用對手法，再知道什麼時候不要按。</p></div>
       <div class="layout">
         <div>
-          <div class="block"><h2>用自己的手量穴位 <small>同身寸</small></h2><figure class="fig"><img src="img/cun.jpg" alt="同身寸示意：紅線是量的寬度，由左到右為拇指 1 寸、兩指 1.5 寸、三指 2 寸、四指 3 寸" loading="lazy" width="1600" height="900"><figcaption><span>1 寸</span><span>1.5 寸</span><span>2 寸</span><span>3 寸</span></figcaption><small>紅線是量的寬度。AI 繪製的示意圖，量法以下方文字為準。</small></figure><div class="two">${MEASURES.map(x => `<div class="mini"><b>${x.t}</b>${x.d}</div>`).join("")}</div>
+          <div class="block"><h2>用自己的手量穴位 <small>同身寸</small></h2><figure class="fig"><div class="fig-pic"><img src="img/cun.jpg" alt="同身寸示意：紅線是量的寬度，由左到右為拇指 1 寸、兩指 1.5 寸、三指 2 寸、四指 3 寸" loading="lazy" width="1600" height="900">${MEASURES.map((x, i) => `<button class="fig-hit" data-cun="${i}" aria-label="看 ${x.t} 的量法影片"><span>▶ ${x.t}</span></button>`).join("")}</div><small>點圖上任一隻手，看那一種量法的影片示範。圖是 AI 繪製的示意，量法以影片和下方文字為準。</small></figure>
+            <div class="two">${MEASURES.map((x, i) => `<button class="mini tap" data-cun="${i}"><b>${x.t}<i>▶ 看示範</i></b>${x.d}</button>`).join("")}</div>
             <p style="margin:10px 0 0;color:var(--mute);font-size:14.5px">每個人高矮胖瘦不同，所以穴位距離用「自己的」手指寬度來量。找到大概位置後，在附近按壓，最痠脹的那一點通常就是。</p></div>
-          <div class="block"><h2>六種基本手法</h2><div class="two">${METHODS.map(x => `<div class="mini"><b>${x.t}</b>${x.d}</div>`).join("")}</div></div>
+          <div class="block"><h2>六種基本手法 <small>點「看示範」播放那一種手法</small></h2><div class="two">${METHODS.map((x, i) => `<div class="mini"><b>${x.t}</b>${x.d}<span class="mini-acts">${x.clips.map((c, j) => `<button class="btn" data-mt="${i},${j}">▶ ${c.n}</button>`).join("")}</span></div>`).join("")}</div>
+            <p style="margin:10px 0 0;color:var(--mute);font-size:13.5px">示範影片是推拿師在別人身上操作，力道與幅度比自我保養大；自己按時照上面文字的力道就好。</p></div>
           <div class="block"><h2>一次完整的按法</h2><ol class="path" style="--mc:var(--accent)">
             <li>坐穩或躺好，先深呼吸三次，讓肩膀放鬆。</li>
             <li>用同身寸找到大概位置，指腹在附近探一探，找最痠脹的點。</li>
@@ -234,6 +236,9 @@
       </div>`;
     wirePlayer(BASIC_CLIPS);
     play(BASIC_CLIPS[0], false);
+    const go = c => { play(c); document.querySelectorAll("[data-cun],[data-mt]").forEach(b => b.classList.toggle("on", b._c === c)); if (window.innerWidth <= 920) $("#player").scrollIntoView({ behavior: "smooth", block: "center" }); };
+    app.querySelectorAll("[data-cun]").forEach(b => { b._c = MEASURES[+b.dataset.cun].clip; b.onclick = () => go(b._c); });
+    app.querySelectorAll("[data-mt]").forEach(b => { const [i, j] = b.dataset.mt.split(","); b._c = METHODS[i].clips[j]; b.onclick = () => go(b._c); });
   }
 
   /* ---------- 搜尋 ---------- */
