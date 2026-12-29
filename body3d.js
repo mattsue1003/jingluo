@@ -48,7 +48,7 @@ function build(host, opts, { geos, data }) {
   const coarse = matchMedia("(pointer: coarse)").matches;
   let active = false;
   const camDist = () => camera.position.distanceTo(controls.target);
-  const setDist = d => { fly = null; const v = camera.position.clone().sub(controls.target).normalize(); camera.position.copy(controls.target).addScaledVector(v, Math.min(1900, Math.max(60, d))); };
+  const setDist = d => { fly = null; if (flow) flow.dist = Math.min(1900, Math.max(60, d)); const v = camera.position.clone().sub(controls.target).normalize(); camera.position.copy(controls.target).addScaledVector(v, Math.min(1900, Math.max(60, d))); };
   stage.addEventListener("wheel", e => {
     e.stopPropagation(); const pinch = e.ctrlKey || e.metaKey; if (!pinch && !active) return;
     e.preventDefault(); setDist(camDist() * Math.exp(e.deltaY * (e.deltaMode ? .05 : e.ctrlKey ? .012 : .0018)));
@@ -96,7 +96,7 @@ function build(host, opts, { geos, data }) {
       const q = D.pts[p]; if (!q) return;
       const d = new THREE.Mesh(dotG, mat), key = L.key.has(p);
       d.position.set(q[0], q[1], q[2]); d.userData = { m: m.id, p, n: [q[3], q[4], q[5]], key, r: key ? 1.25 : .85, s: arc(new V3(q[0], q[1], q[2])) }; d.scale.setScalar(d.userData.r); grp.add(d);
-      const o = new THREE.Mesh(dotG, omat); o.position.copy(d.position); o.scale.copy(d.scale); o.userData = { ring: m.id, s: d.userData.s }; grp.add(o);
+      const o = new THREE.Mesh(dotG, omat); o.position.copy(d.position); o.scale.copy(d.scale); o.userData = { ring: m.id, s: d.userData.s, r: d.userData.r }; grp.add(o);
     });
     M[m.id] = { mat, omat, rings: [], runs: R, total: R.reduce((a, r) => a + r.len, 0), tubes: [], pts: [] };
   });
@@ -108,6 +108,10 @@ function build(host, opts, { geos, data }) {
   const pulse = [0, 1].map(i => { const p = new THREE.Mesh(new THREE.SphereGeometry(2.6, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffffff })); p.visible = false; scene.add(p); return p; });
 
   /* 狀態 */
+  let ptK = 1;
+  // 這條經主要在身體正面還是背面（1 正面、-1 背面）：選到背面的經絡時，把人轉過去
+  const face = id => { const ps = M[id].pts.filter(p => !p.userData.mir); return ps.reduce((a, p) => a + p.userData.n[2], 0) / ps.length < -.15 ? -1 : 1; };
+  const turnTo = id => { const f = face(id), d = camera.position.clone().sub(controls.target).normalize(); if (d.z * f < .15) flyTo(controls.target, new V3(d.x * .35, 0, f)); };
   let sel = opts.sel || null, pick = null, hover = null, hoverLine = null, flow = null, fly = null, dead = false;
   const wpos = o => o.getWorldPosition(new V3());
   const wnorm = o => new V3(o.userData.mir ? -o.userData.n[0] : o.userData.n[0], o.userData.n[1], o.userData.n[2]);
@@ -130,7 +134,7 @@ function build(host, opts, { geos, data }) {
       if (!flow || m.id !== flow.id) o.runs.forEach(r => r.geo.setDrawRange(0, Infinity));
     });
     marker.visible = !!pick && (!flow || flow.paused);
-    if (pick) { marker.position.copy(wpos(pick)); marker.scale.setScalar(pick.userData.r * 2.3); }
+    if (pick) { marker.position.copy(wpos(pick)); marker.scale.setScalar(pick.userData.r * 2.3 * ptK); }
   }
   function flyTo(target, dir, dist) {
     const d = dir ? dir.clone().normalize() : camera.position.clone().sub(controls.target).normalize();
@@ -145,13 +149,13 @@ function build(host, opts, { geos, data }) {
     applyVis(); render();
   }
   // 流注播放：id 有給就只播那一條，沒給就從肺經開始依序播十二條
-  function startFlow(id) { pick = null; fly = null; flow = { id: id || ORDER12[0], single: !!id, d: 0, t: performance.now(), paused: false, done: false, n: -1, dir: null }; pulse.forEach(p => p.visible = true); controls.autoRotate = false; applyVis(); render(); }
+  function startFlow(id) { pick = null; fly = null; flow = { id: id || ORDER12[0], single: !!id, dist: 430, d: 0, t: performance.now(), paused: false, done: false, n: -1, dir: null }; pulse.forEach(p => p.visible = true); controls.autoRotate = false; applyVis(); render(); }
   function pauseFlow(p) {
     if (!flow) return; flow.paused = p; flow.t = performance.now();
     if (!p) { pick = null; flow.dir = null; if (flow.done) { flow.d = 0; flow.done = false; flow.n = -1; pulse.forEach(q => q.visible = true); } }
     applyVis(); render();
   }
-  function reset() { if (flow) stopFlow(); sel = opts.sel || null; pick = null; flyTo(new V3(Z0[0], Z0[1], Z0[2]), new V3(...VIEWS["正面"]), Z0[3]); applyVis(); render(); }
+  function reset() { if (flow) stopFlow(); sel = opts.sel || null; pick = null; flyTo(new V3(Z0[0], Z0[1], Z0[2]), new V3(0, 0, sel ? face(sel) : 1), Z0[3]); applyVis(); render(); }
   function stopFlow() { if (flow) sel = flow.id; flow = null; controls.autoRotate = false; pulse.forEach(p => p.visible = false); applyVis(); }
   const flowStat = () => {
     const m = byId[flow.id], pts = M[flow.id].pts.filter(p => !p.userData.mir), seen = pts.filter(p => p.userData.s <= flow.d + 1), last = seen[seen.length - 1];
@@ -201,7 +205,7 @@ function build(host, opts, { geos, data }) {
     if (b.dataset.all) { sel = null; pick = null; applyVis(); return render(); }
     if (b.dataset.favtog && pick) { toggleFav(favKey(pick)); return render(); }
     if (b.dataset.fav) { const [a, p] = b.dataset.fav.split(":"), o = M[a].pts.find(x => x.userData.p === p && !x.userData.mir); return o && choose(o, true); }
-    if (b.dataset.sel) { if (flow) stopFlow(); sel = sel === b.dataset.sel && !opts.sel ? null : b.dataset.sel; if (pick && pick.userData.m !== sel) pick = null; applyVis(); return render(); }
+    if (b.dataset.sel) { if (flow) stopFlow(); sel = sel === b.dataset.sel && !opts.sel ? null : b.dataset.sel; if (pick && pick.userData.m !== sel) pick = null; if (sel) turnTo(sel); applyVis(); return render(); }
     if (b.dataset.p) { const o = M[flow ? flow.id : sel].pts.find(x => x.userData.p === b.dataset.p && !x.userData.mir); return o && choose(o, true); }
     if (b.dataset.play && pick) { const u = pick.userData; if (!opts.onPoint || opts.onPoint(u.m, u.p) === false) location.hash = `#/m/${u.m}?p=${encodeURIComponent(u.p)}`; }
   });
@@ -226,12 +230,12 @@ function build(host, opts, { geos, data }) {
       if (!o.visible || M[o.userData.m].mat.opacity < .6) continue;
       const w = wpos(o); if (wnorm(o).dot(camera.position.clone().sub(w)) <= 0) continue;
       const s = w.clone().project(camera), d = Math.hypot((s.x + 1) / 2 * r.width - px, (1 - s.y) / 2 * r.height - py);
-      if (d < tol) cands.push({ o, d, w });
+      if (d < tol || (d < tol * 1.9 && o.userData.m === (flow ? flow.id : sel))) cands.push({ o, d, w }); // 已選的那條經，穴位的點擊範圍再放寬
     }
     cands.sort((a, b) => a.d - b.d);
     for (const c of cands.slice(0, 4)) { // 被身體其他部位擋住的不算
       const dir = c.w.clone().sub(camera.position), dist = dir.length(); ray.set(camera.position, dir.normalize());
-      const h = ray.intersectObjects(occ, false)[0]; if (!h || h.distance > dist - 4) return { pt: c.o };
+      const h = ray.intersectObjects(occ, false)[0]; if (!h || h.distance > dist - 9) return { pt: c.o };
     }
     const targets = occ.concat(allTubes), rad = coarse ? 12 : 6; let body = false;
     for (const [ox, oy] of (wide ? RING.concat(RING.slice(1).map(v => [v[0] * 2, v[1] * 2])) : RING.slice(0, 5))) {
@@ -247,7 +251,7 @@ function build(host, opts, { geos, data }) {
   canvas.addEventListener("pointerdown", e => { down = [e.clientX, e.clientY]; dragging = true; fly = null; tip.hidden = true; });
   const undrag = () => { if (dragging && flow) flow.dir = null; dragging = false; }; addEventListener("pointerup", undrag); addEventListener("pointercancel", undrag);
   canvas.addEventListener("pointerup", e => {
-    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return; down = null;
+    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > (coarse ? 14 : 7)) return; down = null; // 手指點擊難免滑動一點，容許範圍放寬
     const h = hit(e, true);
     if (!h) { if (sel && !opts.sel && !flow) { sel = null; pick = null; applyVis(); render(); } return; } // 點空白處：回到全部經絡
     if (h.pt) return choose(h.pt, false);
@@ -257,10 +261,12 @@ function build(host, opts, { geos, data }) {
   });
   canvas.addEventListener("dblclick", e => { // 點兩下：以那個位置為中心放大
     const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); ray.setFromCamera(ndc, camera);
+    const t = hit(e, true); if (t && (t.pt || t.line)) return; // 連點穴位或經絡線不要觸發放大，免得鏡頭跑掉
     const h = ray.intersectObjects(occ, false)[0]; if (h) flyTo(h.point, null, Math.max(110, camDist() * .5));
   });
   let lastMove = 0;
   canvas.addEventListener("pointermove", e => {
+    if (dragging && flow && !flow.paused && down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 14) pauseFlow(true); // 播放中拖曳旋轉：自動暫停，讓人慢慢看
     if (e.pointerType !== "mouse" || e.buttons || performance.now() - lastMove < 50) return; lastMove = performance.now();
     const h = hit(e, false), hl = h && h.line && h.line !== sel ? h.line : null; hover = h && h.pt || null; canvas.style.cursor = h && (h.pt || h.line) ? "pointer" : "grab";
     if (hl !== hoverLine) { hoverLine = hl; if (!flow) applyVis(); }
@@ -290,7 +296,7 @@ function build(host, opts, { geos, data }) {
       if (shown.size > 110) break;
       boxes.push([x, y, bw]); shown.add(l.o);
       let el = pool.get(l.o);
-      if (!el) { el = document.createElement("span"); el.textContent = l.o.userData.p; el.style.setProperty("--mc", byId[l.o.userData.m].color); labels.append(el); pool.set(l.o, el); }
+      if (!el) { el = document.createElement("span"); el.textContent = l.o.userData.p; el.style.setProperty("--mc", byId[l.o.userData.m].color); el.addEventListener("click", () => choose(l.o, false)); labels.append(el); pool.set(l.o, el); }
       el.hidden = false; el.className = l.o === pick ? "on" : l.o.userData.key ? "key" : "";
       el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
     }
@@ -321,7 +327,7 @@ function build(host, opts, { geos, data }) {
         want.y = Math.max(-.2, Math.min(.4, want.y * .3 + .12)); // 不要變成從頭頂或腳底看
         if (Math.hypot(want.x, want.z) < .5) { want.x += cur.x * .8; want.z += cur.z * .8; } // 腳背、頭頂這種朝上的面：維持原本的水平方向
         want.normalize(); flow.dir = cur.lerp(want, .03).normalize();
-        const D = THREE.MathUtils.lerp(camDist(), 430, .04); // 先量好距離，再搬鏡頭
+        const D = THREE.MathUtils.lerp(camDist(), flow.dist, .04); // 先量好距離，再搬鏡頭
         controls.target.lerp(head, .07); camera.position.copy(controls.target).addScaledVector(flow.dir, D);
       }
       if (run && flow.d >= o.total + 30) {
@@ -329,8 +335,12 @@ function build(host, opts, { geos, data }) {
         else { flow.id = ORDER12[(ORDER12.indexOf(flow.id) + 1) % 12]; flow.d = 0; flow.n = -1; applyVis(); render(); }
       }
     }
-    controls.update(); renderer.render(scene, camera); drawLabels();
+    controls.update();
+    const k = Math.min(2.6, Math.max(1, camDist() / 300)); // 拉遠時把穴位的點放大，才看得到、點得到
+    if (Math.abs(k - ptK) > .02) { ptK = k; allPts.forEach(p => p.scale.setScalar(p.userData.r * k)); MERIDIANS.forEach(m => M[m.id].rings.forEach(p => p.scale.setScalar(p.userData.r * k))); }
+    renderer.render(scene, camera); drawLabels();
   }
+  if (opts.sel && face(opts.sel) < 0) camera.position.set(Z0[0], Z0[1], -Z0[3]); // 經絡頁：背面的經絡一開始就看背面
   applyVis(); render(); requestAnimationFrame(tick);
 }
 window.dispatchEvent(new Event("body3d-ready"));

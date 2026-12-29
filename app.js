@@ -219,7 +219,7 @@
         <p>穴位按壓是日常保養，目標是「舒服地痠脹」，不是忍痛。先學會量位置、用對手法，再知道什麼時候不要按。</p></div>
       <div class="layout">
         <div>
-          <div class="block"><h2>用自己的手量穴位 <small>同身寸</small></h2><div class="two">${MEASURES.map(x => `<div class="mini"><b>${x.t}</b>${x.d}</div>`).join("")}</div>
+          <div class="block"><h2>用自己的手量穴位 <small>同身寸</small></h2><figure class="fig"><img src="img/cun.jpg" alt="同身寸示意：紅線是量的寬度，由左到右為拇指 1 寸、兩指 1.5 寸、三指 2 寸、四指 3 寸" loading="lazy" width="1600" height="900"><figcaption><span>1 寸</span><span>1.5 寸</span><span>2 寸</span><span>3 寸</span></figcaption><small>紅線是量的寬度。AI 繪製的示意圖，量法以下方文字為準。</small></figure><div class="two">${MEASURES.map(x => `<div class="mini"><b>${x.t}</b>${x.d}</div>`).join("")}</div>
             <p style="margin:10px 0 0;color:var(--mute);font-size:14.5px">每個人高矮胖瘦不同，所以穴位距離用「自己的」手指寬度來量。找到大概位置後，在附近按壓，最痠脹的那一點通常就是。</p></div>
           <div class="block"><h2>六種基本手法</h2><div class="two">${METHODS.map(x => `<div class="mini"><b>${x.t}</b>${x.d}</div>`).join("")}</div></div>
           <div class="block"><h2>一次完整的按法</h2><ol class="path" style="--mc:var(--accent)">
