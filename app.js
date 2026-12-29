@@ -84,6 +84,24 @@
     $("#treset").onclick = () => { if (!cur) return; const t = store.get("trim", {}); delete t[trimKey(cur)]; store.set("trim", t); play(cur); };
   }
 
+  /* ---------- 人體圖：3D 為主，載入不了就退回平面圖 ---------- */
+  function mountBody(el, opts) {
+    el.innerHTML = `<div class="bm-tabs"><button data-t="3d">3D 立體</button><button data-t="2d">平面放大圖</button></div><div></div>`;
+    let host = el.lastElementChild, mode;
+    const show = t => {
+      mode = t; el.querySelectorAll(".bm-tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === t));
+      const h = document.createElement("div"); host.replaceWith(h); host = h; // 換掉容器，舊的 3D 畫布會自己收掉
+      if (t === "2d") return bodyMap(h, opts);
+      if (window.body3dFailed) return show("2d");
+      if (!window.bodyMap3D) { h.innerHTML = `<p class="bm-note">3D 模型載入中…</p>`; return; }
+      try { bodyMap3D(h, opts); } catch (e) { console.warn("3D 人體圖無法啟動，改用平面圖", e); window.body3dFailed = 1; show("2d"); }
+    };
+    el.querySelector(".bm-tabs").onclick = e => { const b = e.target.closest("button"); if (b && b.dataset.t !== mode) show(b.dataset.t); };
+    const again = () => { if (el.isConnected && mode === "3d") show("3d"); };
+    window.addEventListener("body3d-ready", again, { once: true }); window.addEventListener("body3d-failed", again, { once: true });
+    show("3d");
+  }
+
   /* ---------- 首頁 ---------- */
   function clockSVG() {
     const R = 150, r = 78, cx = 160, cy = 160, pt = (rad, a) => [cx + rad * Math.sin(a), cy - rad * Math.cos(a)];
@@ -126,7 +144,7 @@
         </div>
         ${clockSVG()}
       </section>
-      <div class="sec-title"><h2>人體經絡圖</h2><span>點部位放大，看那一區有哪些經絡與穴位</span></div>
+      <div class="sec-title"><h2>人體經絡圖</h2><span>可旋轉的 3D 人體：看每條經絡怎麼走、怎麼一條接一條</span></div>
       <div class="block" id="bmap"></div>
       <div class="sec-title"><h2>十二經脈</h2><span>依流注順序：肺 → 大腸 → 胃 → 脾 → 心 → 小腸 → 膀胱 → 腎 → 心包 → 三焦 → 膽 → 肝</span></div>
       <div class="grid">${MERIDIANS.slice(0, 12).map(card).join("")}</div>
@@ -134,7 +152,7 @@
       <div class="grid">${MERIDIANS.slice(12).map(card).join("")}</div>
       <div class="sec-title"><h2>第一次按穴位？</h2><span>先看力道、時間與不要按的情況</span></div>
       <a class="mcard" href="#/basics" style="--mc:var(--accent)"><h3>按壓入門：手法、同身寸、注意事項</h3><p>六種基本手法、用自己的手指量穴位，以及孕婦與特殊狀況的禁忌。</p></a>`;
-    bodyMap($("#bmap"));
+    mountBody($("#bmap"));
   }
 
   /* ---------- 經絡頁 ---------- */
@@ -156,7 +174,7 @@
       <div class="layout">
         <div>
           <div class="block"><h2>循行路線 <small>經絡怎麼走</small></h2><ol class="path">${m.path.map(p => `<li>${p}</li>`).join("")}</ol></div>
-          <div class="block"><h2>在身上的位置 <small>點部位放大，點穴位看說明</small></h2><div id="bmap"></div></div>
+          <div class="block"><h2>在身上的位置 <small>拖曳旋轉，點穴位看說明</small></h2><div id="bmap"></div></div>
           <div class="block"><h2>重點穴位 <small>先學這 ${m.key.length} 個</small></h2>
             ${m.key.map(k => `<div class="kp">
               <div class="kp-h"><h3>${k.n}</h3><code>${k.c}</code>
@@ -176,7 +194,7 @@
         <aside class="side">${playerHTML()}</aside>
       </div></div>`;
     wirePlayer(m.allClips);
-    bodyMap($("#bmap"), { sel: m.id, onPoint: (mid, p) => {
+    mountBody($("#bmap"), { sel: m.id, onPoint: (mid, p) => {
       if (mid !== m.id) return false; // 別條經絡的穴位：交給預設行為跳到那一頁
       play(m.pointClip(m.pts.indexOf(p)));
       if (window.innerWidth <= 920) $("#player").scrollIntoView({ behavior: "smooth", block: "center" });
